@@ -1,11 +1,12 @@
 package app.quire.android.ui
 
+import app.quire.core.habit.Quires
 import app.quire.core.model.FailureReason
 
 /**
- * Every user-facing string, taken verbatim from the design handoff.
+ * Every user-facing string.
  *
- * Gathered in one place so the copy can be diffed against the handoff, and so no
+ * Gathered in one place so the app says one thing one way, and so no
  * enum name or technical term can leak into the interface by accident — the brief
  * is explicit that the user should never see the machinery.
  */
@@ -21,30 +22,38 @@ object QuireStrings {
     const val FINISH = "Finish"
 
     // Library
-    const val CONTINUE_READING = "Continue Reading"
-    const val YOUR_BOOKS = "Your Books"
-    const val LIBRARY_EMPTY = "Your library is empty."
-    const val LIBRARY_EMPTY_HINT = "Add a book to get started."
+    const val CONTINUE_READING = "Continue reading"
+    const val START_READING = "Start reading"
+    const val YOUR_BOOKS = "Your books"
+    const val LIBRARY_EMPTY = "Your shelf is empty"
+    const val LIBRARY_EMPTY_HINT =
+        "Add an EPUB, PDF or TXT from your phone and it opens here."
     // The leading "+" is drawn by QuireIcons.Add now, not spelled in the copy.
-    const val ADD_BOOK = "Add Book"
-
-    // Habit card
-    const val HABIT_STREAK = "7-day habit streak"
-    const val HABIT_SUBTITLE = "Read every day this week"
+    const val ADD_BOOK = "Add a book"
+    const val KEPT_LINE = "A line you kept"
+    const val ANOTHER_LINE = "Show another line"
+    const val PICK_FOR_ME = "Pick one for me"
 
     // Import
-    const val ADD_BOOK_TITLE = "Add Book"
-    const val CHOOSE_FROM_FILES = "Choose from Files"
-    const val SUPPORTED_FORMATS = "EPUB · PDF · TXT"
+    const val ADD_BOOK_TITLE = "Add a book"
+    const val CHOOSE_A_FILE = "Choose a file"
+    const val ADD_BOOK_BODY =
+        "EPUB, PDF or TXT. Quire keeps its own copy, so you can move or delete the " +
+            "file afterwards."
     const val SUPPORTED_EXPLAINER = "Quire supports EPUB, PDF, and TXT files."
-    const val PREPARING = "Preparing your book…"
+    const val PREPARING = "Folding your book"
     const val EXTRACTING_TEXT = "Extracting text"
     const val DETECTING_CHAPTERS = "Detecting chapters"
-    const val BOOK_READY = "Your book is ready."
+    const val BOOK_READY = "Your book is ready"
+    const val IMPORT_CARRIES_ON = "You can leave, this carries on."
+    const val BACK_TO_LIBRARY = "Back to library"
     const val READ_NOW = "Read now"
 
     // Errors
-    const val ERROR_TITLE = "We couldn't open this file."
+    const val ERROR_TITLE = "This file won't open"
+    const val ERROR_LOCKED = "This file is locked"
+    const val ERROR_SPACE = "Not enough space"
+    const val TRY_AGAIN = "Try again"
     const val TRY_ANOTHER_FILE = "Try another file"
     const val READ_ORIGINAL_PDF = "Read original PDF"
 
@@ -52,17 +61,27 @@ object QuireStrings {
     // fact about the file rather than as an apology or an error: nothing has gone
     // wrong, and the reader has not lost anything they ever had.
     const val ORIGINAL_PAGES = "Original pages"
-    const val SCANNED_TITLE = "This book is a scan."
+    const val SCANNED_TITLE = "This book is a scan"
     const val SCANNED_EXPLAINER =
-        "Its pages are images, not text, so Quire shows them as they were printed. " +
-            "Font size, themes and chapters aren't available for this one."
+        "Its pages are pictures, so Quire shows them as they were printed. Type size, " +
+            "themes and chapters don't apply here."
     const val READ_SCANNED_PAGES = "Read the pages"
 
     // Bookmarks
-    const val BOOKMARKS = "Bookmarks"
-    const val NO_BOOKMARKS = "No bookmarks yet."
+    //
+    // The tab is called Highlights, because that is what nearly everything in it is.
+    // A saved page still lands there: it is a mark of no width.
+    const val BOOKMARKS = "Highlights"
+    const val NO_BOOKMARKS = "Nothing marked yet"
     const val NO_BOOKMARKS_HINT =
-        "Highlights and bookmarks you save while reading will appear here."
+        "Press and hold a word while you read, then drag to choose a line. It lands here."
+    const val NONE_IN_COLOUR = "Nothing marked in this colour yet."
+    const val ALL = "All"
+    const val SAVED_PAGE = "Saved page"
+    const val MARK_OPTIONS = "Options"
+    const val MARK_REMOVED = "Removed"
+    const val UNDO = "Undo"
+    const val SHARE_AS_CARD = "Share as a card"
 
     // Reminders. The lines a *delivered* reminder carries are not here: they vary
     // by kind and by day and are chosen by a rule, so they live beside that rule in
@@ -84,10 +103,17 @@ object QuireStrings {
     const val REMINDER_INVITE_NO = "No thanks"
 
     // Settings.
-    const val REMINDERS = "Reading reminders"
+    const val REMINDERS = "Remind me to read"
+    const val REMINDERS_TITLE = "Reminders"
+    const val REMINDERS_HINT = "At most once a day"
+    const val REMINDERS_HELD = "Android is holding them back"
+    const val REMINDERS_HELD_BODY =
+        "Notifications for Quire are off in your phone's settings, so nothing can arrive."
+    const val OPEN_PHONE_SETTINGS = "Open phone settings"
+    const val REMINDERS_PROMISE = "Nothing arrives on a day you've already read."
     const val REMINDER_TIME = "Remind me at"
     /** Opens the clock. Named for what it does, not for the control it opens. */
-    const val REMINDER_TIME_CHOOSE = "Choose a time"
+    const val REMINDER_TIME_CHOOSE = "Change"
     const val CANCEL = "Cancel"
     const val SET = "Set"
 
@@ -97,31 +123,35 @@ object QuireStrings {
     const val DAILY_GOAL = "Daily goal"
     const val GOAL_LESS = "Less"
     const val GOAL_MORE = "More"
-    const val REMINDER_DAILY = "Daily reminder"
-    const val REMINDER_STREAK = "Streak nudges"
+    const val REMINDER_DAILY = "Where I left off"
+    const val REMINDER_DAILY_HINT = "Names the book and your place"
+    const val REMINDER_STREAK = "My streak"
+    const val REMINDER_STREAK_HINT = "How many days so far"
     const val REMINDERS_BLOCKED = "Turned off in system settings"
     const val REMINDERS_ON = "On"
     const val REMINDERS_OFF = "Off"
 
     // Navigation
     const val NAV_LIBRARY = "Library"
-    const val NAV_BOOKMARKS = "Bookmarks"
+    const val NAV_BOOKMARKS = "Highlights"
     const val NAV_SETTINGS = "Settings"
 
     // Leaving. Back means "out of this"; only the last one out means "done", and
     // that one asks — closing a reading app by accident loses the thread, not data.
     const val CLOSE_QUIRE = "Close Quire?"
-    const val CLOSE_QUIRE_HINT = "Your place is saved. You can pick it up whenever."
+    const val CLOSE_QUIRE_HINT = "Your place is saved. Pick it up whenever."
     const val CLOSE = "Close"
     const val KEEP_READING = "Stay"
 
     // Sharing. The destinations name what happens, not which app it happens in —
     // the system chooser is where an app gets picked. SHARE is declared above, with
     // the other icon labels.
-    const val SHARE_IMAGE = "Image"
-    const val SHARE_TEXT = "Text"
+    const val SHARE_IMAGE = "Share the picture"
+    const val SHARE_TEXT = "As text"
     const val COPY = "Copy"
-    const val SAVE = "Save"
+    const val COPY_TEXT = "Copy text"
+    const val SAVE = "Save picture"
+    const val SAVED_PICTURE = "Saved to your pictures"
     const val COPIED = "Copied"
 
     /**
@@ -134,7 +164,7 @@ object QuireStrings {
      * An image share is now only a picture, so the placeholder names the two
      * destinations that actually carry the reader's line.
      */
-    const val ADD_A_CAPTION = "Add a caption, sent with Text or Copy"
+    const val ADD_A_CAPTION = "Add a caption for text"
 
     /**
      * What a shared card says at the bottom, and the last line of a shared passage.
@@ -153,7 +183,9 @@ object QuireStrings {
     const val NOTE = "Note"
     const val EDIT_NOTE = "Edit note"
     const val TRANSLATE = "Translate"
-    const val DICTIONARY = "Dictionary"
+    const val DICTIONARY = "Look up"
+    const val TRANSLATE_HINT = "Opens your translation app"
+    const val DICTIONARY_HINT = "Opens your dictionary app"
 
     /**
      * What a tap on an action nothing can answer says.
@@ -178,7 +210,7 @@ object QuireStrings {
     // The note sheet.
     const val NOTE_TITLE = "Your note"
     const val NOTE_HINT = "What do you want to remember about this?"
-    const val NOTE_SAVE = "Save"
+    const val NOTE_SAVE = "Save note"
     const val NOTE_CANCEL = "Cancel"
     const val NOTE_DELETE = "Delete note"
     const val NOTE_SAVED = "Note saved"
@@ -187,10 +219,19 @@ object QuireStrings {
     // copy, so a reader deleting a book here is not deleting the file they imported,
     // and nothing else on this screen tells them that.
     const val REMOVE_BOOK = "Remove from library"
-    const val REMOVE_BOOK_TITLE = "Remove this book?"
     const val REMOVE_BOOK_BODY =
-        "Your place, bookmarks and highlights for it go too. The file you imported " +
-            "is not touched \u2014 you can add it again whenever you like."
+        "Your place, highlights and notes for it go too. The file you added is not " +
+            "touched, so you can add it again."
+    fun removeBookTitle(title: String) = "Remove \u201C$title\u201D?"
+    const val KEEP_IT = "Keep it"
+    const val MARK_FINISHED = "Mark as finished"
+    const val FROM_THE_START = "Start from the beginning"
+    const val SHARE_BOOK = "Share this book"
+    const val BOOK_OPTIONS = "Book options"
+    const val ABOUT_BOOK = "About this book"
+    const val MARKS_AND_NOTES = "Highlights and notes"
+    const val FINISH_BOOK = "Finish the book"
+    const val PAGE_SAVED = "Page saved"
 
     /**
      * What the reminders row says.
@@ -223,14 +264,71 @@ object QuireStrings {
      * "EXTRACTION_FAILED" is machinery, not an explanation.
      */
     fun explain(reason: FailureReason): String = when (reason) {
-        FailureReason.CORRUPT_FILE -> "This file seems to be damaged."
+        FailureReason.CORRUPT_FILE ->
+            "It seems to be damaged. A fresh copy of the same book usually works."
         FailureReason.UNSUPPORTED_FORMAT -> SUPPORTED_EXPLAINER
-        FailureReason.ENCRYPTED -> "This file is password protected."
+        FailureReason.ENCRYPTED ->
+            "It needs a password. Save a copy without one, then add it again."
         FailureReason.EMPTY_DOCUMENT -> "This file doesn't contain any text."
         FailureReason.EXTRACTION_FAILED -> "Something went wrong reading this file."
         FailureReason.OCR_FAILED -> "The text in this file was too unclear to read."
-        FailureReason.INSUFFICIENT_STORAGE -> "There isn't enough space left on your device."
-        FailureReason.INTERRUPTED -> "Importing stopped before it finished."
+        FailureReason.INSUFFICIENT_STORAGE ->
+            "Free up some space on your phone, then add the book again."
+        FailureReason.INTERRUPTED -> "Importing stopped before it finished. Adding it again is safe."
+    }
+
+    /** What went wrong, in three or four words, above [explain]. */
+    fun failureTitle(reason: FailureReason): String = when (reason) {
+        FailureReason.ENCRYPTED -> ERROR_LOCKED
+        FailureReason.INSUFFICIENT_STORAGE -> ERROR_SPACE
+        else -> ERROR_TITLE
+    }
+
+    /** What the seven sheets on the streak screen say, in words. */
+    fun quireSentence(quires: Quires): String = when {
+        quires.sheets == 0 ->
+            "Every day you read folds one sheet. Seven sheets make a quire."
+        quires.justBound ->
+            "Your ${ordinal(quires.bound)} quire is bound. The next day starts another."
+        else -> {
+            val sheets = if (quires.sheets == 1) "One sheet" else "${number(quires.sheets)} sheets"
+            val days = if (quires.left == 1) "One more day binds it."
+            else "${number(quires.left)} more days bind it."
+            "$sheets into your ${ordinal(quires.bound + 1)} quire. $days"
+        }
+    }
+
+    private fun number(n: Int): String =
+        listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven").getOrElse(n) { "$n" }
+
+    private fun ordinal(n: Int): String = when (n) {
+        1 -> "first"
+        2 -> "second"
+        3 -> "third"
+        4 -> "fourth"
+        5 -> "fifth"
+        6 -> "sixth"
+        7 -> "seventh"
+        8 -> "eighth"
+        9 -> "ninth"
+        else -> when {
+            n % 100 in 11..13 -> "${n}th"
+            n % 10 == 1 -> "${n}st"
+            n % 10 == 2 -> "${n}nd"
+            n % 10 == 3 -> "${n}rd"
+            else -> "${n}th"
+        }
+    }
+
+    /** How long a stretch of reading is: "6h 3m", "3h", "12m". */
+    fun duration(minutes: Int): String {
+        val hours = minutes / 60
+        val rest = minutes % 60
+        return when {
+            hours == 0 -> "${rest}m"
+            rest == 0 -> "${hours}h"
+            else -> "${hours}h ${rest}m"
+        }
     }
 
     /** The import stage, in the handoff's words rather than the pipeline's. */

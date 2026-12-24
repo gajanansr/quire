@@ -3009,3 +3009,67 @@ over this one and left the database at schema 9 against this branch's 8, which
 crashes on launch with `A migration from 9 to 8 was required`. Nothing to do with
 this work, and `pm clear` recovers it — but it means a device check here is not
 reproducible while two branches are installing to the same AVD.
+
+---
+
+## 2026-12-24 — the redesign, and the parts that were never plugged in
+
+Every screen redrawn: calmer, with more to enjoy. `DESIGN.md` has the rules.
+
+### What is new to use
+
+- The Library opens on the book in hand, in that book's own colour, with one button.
+- Books with no cover get a drawn one: seven pictures in six colours, by book id.
+- Each day of reading folds a sheet and seven sheets make a quire (`Quires`). It counts
+  days read, so unlike a streak it never goes down.
+- "Pick one for me", a line you once kept, stamps for milestones, falling paper for the
+  three moments that deserve it, a short slide when a page turns (never on E-ink).
+- Highlights have named colours with a meaning, a filter, and Undo after Remove.
+
+### What did not work, and does now
+
+Found by pressing the app rather than reading it. All of these drew perfectly.
+
+- **`markOpened` was called by nothing.** So "Continue reading", the stats widget's book
+  and reminders that name a book could not appear for anyone.
+- **`recordBookFinished` and `recordChapterFinished` were called by nothing.** First
+  Chapter, First Book and Five Books could not be earned, and `BookCompleteScreen` was
+  never shown. Turning past the last page finishes the book now.
+- "Read now" after an import went to the Library. Contents on a book's page did nothing.
+  A highlight opened the book at the last place read and not at the highlight. The
+  licence rows did nothing.
+- A scan's progress stayed at 0%, because its page count was never set.
+- Book Details worked out its pace from 20 minutes a day whatever the goal was, and went
+  on showing the old progress after the reader came back from the book.
+- Sharing a book with no description shared a pair of empty quotation marks. Saving a
+  picture said nothing.
+- The clock and battery followed the phone's theme and not Quire's: black on black for a
+  reader using Night on a light phone.
+- For a moment after a chapter changed, the last chapter's highlights were drawn over the
+  new one's words.
+
+### Tests that changed, and why
+
+None was loosened. Each of these asserted something the redesign changed on purpose.
+
+- `QuireThemeTest`: Paper's page, quiet fill and muted ink are new values, and `card` is
+  pinned as well. The old muted ink measured 4.28:1 on a card.
+- `ReaderLayoutTest`: the chapter label's line is 17sp and not 14, since 11sp text was
+  under the 13sp floor. The header is budgeted for what it draws, as before.
+- `WidgetPaletteTest`, `WidgetColorTest`: a widget is the `card` colour, not the page's.
+  The streak widget has its own palette, with its own contrast test at 4.5:1.
+- `HabitWidgetTest`, `WidgetStateTest`: the flame is gone and the gathering is there. A
+  flame is lit or out; the quire keeps its sheets through a missed day.
+- `BookDetailsStateTest`: the test of the three tabs went with the tabs.
+
+New: `QuiresTest`, `WordsTest`, and `ui/flow/FlowTest`, which presses the real
+`QuireRoot` over a real database.
+
+### Checked, and not
+
+Checked on the JVM with Robolectric's native graphics: 60-odd real screens at 390 × 844,
+the main ones in all five themes, at 360 × 640, and at 360 × 640 with text at 1.3.
+
+**Not checked on a phone or an emulator.** Worth a look first: how the page turn and the
+falling paper feel, haptics, both widgets on a real home screen, the scanned-PDF viewer
+with a real scan, and picking a file.

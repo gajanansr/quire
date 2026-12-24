@@ -23,6 +23,26 @@ data class LibraryState(
      */
     val continueReading: LibraryBook?
         get() = books.firstOrNull { it.lastOpenedAt != null && it.progress > 0.0 && it.progress < 1.0 }
+
+    /**
+     * The book the Library opens on: the one being read, or failing that the newest
+     * one nobody has started. Null only when every book here is finished.
+     *
+     * The middle step is for readers upgrading. Until this version nothing ever wrote
+     * `lastOpenedAt`, so a book they are halfway through has progress and no opening
+     * time, and [continueReading] alone would tell them they are reading nothing.
+     */
+    val inHand: LibraryBook?
+        get() = continueReading
+            ?: books.firstOrNull { it.started && !it.finished }
+            ?: books.firstOrNull { !it.started }
+
+    /** Every other book. The one in hand is already the biggest thing on the screen. */
+    val shelf: List<LibraryBook>
+        get() = if (books.size == 1) books else books.filterNot { it.id == inHand?.id }
+
+    /** Books on the shelf that have not been opened yet. */
+    val unread: List<LibraryBook> get() = shelf.filterNot { it.started }
 }
 
 class LibraryViewModel(private val repository: BookRepository) : ViewModel() {

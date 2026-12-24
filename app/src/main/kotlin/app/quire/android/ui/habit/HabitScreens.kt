@@ -1,8 +1,12 @@
 package app.quire.android.ui.habit
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import app.quire.android.ui.common.ColourBehindClock
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,441 +16,514 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.quire.android.data.HabitSummary
 import app.quire.android.notify.ReadingQuotes
+import app.quire.android.ui.QuireStrings
+import app.quire.android.ui.common.AreaButton
+import app.quire.android.ui.common.ChoicePill
+import app.quire.android.ui.common.Foot
+import app.quire.android.ui.common.Gathering
+import app.quire.android.ui.common.IconAction
+import app.quire.android.ui.common.PaperFall
 import app.quire.android.ui.common.PrimaryButton
-import androidx.annotation.DrawableRes
+import app.quire.android.ui.common.ProgressLine
+import app.quire.android.ui.common.QuireCard
+import app.quire.android.ui.common.QuireRow
+import app.quire.android.ui.common.RowLine
+import app.quire.android.ui.common.ScreenHead
+import app.quire.android.ui.common.TextAction
+import app.quire.android.ui.common.areaBrush
+import app.quire.android.ui.library.BookCover
+import app.quire.android.ui.library.bookBrush
+import app.quire.android.ui.library.bookTone
 import app.quire.android.ui.theme.Quire
 import app.quire.android.ui.theme.QuireIcon
 import app.quire.android.ui.theme.QuireIcons
 import app.quire.android.ui.theme.QuireShapes
+import app.quire.android.ui.theme.QuireThemeName
 import app.quire.core.habit.Goals
 import app.quire.core.habit.Levels
 import app.quire.core.habit.Milestone
+import app.quire.core.habit.Quires
 import app.quire.core.habit.ReadingDay
-import kotlin.math.roundToInt
+import app.quire.core.reading.ReadingEstimates
+import java.time.DayOfWeek
+import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Reading streak.
  *
- * The heatmap is four weeks of real history. A day with no reading is drawn as an
- * empty cell rather than omitted, because the gaps are the honest part — a strip
- * showing only the good days would be a different, flattering chart.
+ * Two things at once, and the order matters. The run is the number; the quire above it
+ * is what the number is made into. A run can end. The quire cannot be undone, so a
+ * reader who missed a week still opens this screen to something they have.
  */
 @Composable
 fun StreakScreen(
     summary: HabitSummary,
-    onContinue: () -> Unit,
+    onBack: () -> Unit,
+    onRead: () -> Unit,
     onShare: () -> Unit,
-    onOpenMilestones: () -> Unit = {},
-    onOpenLevel: () -> Unit = {},
+    onOpenMilestones: () -> Unit,
+    onOpenLevel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Quire.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 26.dp)
-            .padding(top = 40.dp, bottom = 30.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        QuireIcon(
-            QuireIcons.Streak,
-            contentDescription = null,
-            // A lit flame only once there is a streak to show. Drawing it in the
-            // accent colour on day zero would congratulate someone for nothing.
-            tint = if (summary.currentStreak > 0) colors.accent else colors.border,
-            size = QuireIcons.Size.Hero,
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = if (summary.currentStreak == 1) "1 day" else "${summary.currentStreak} days",
-            color = colors.ink,
-            style = MaterialTheme.typography.displayLarge,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = streakSentence(summary),
-            color = colors.muted,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+    val quires = Quires.of(summary.daysRead)
 
-        Spacer(Modifier.height(32.dp))
-        Heatmap(
-            days = summary.month(),
-            goalMinutes = summary.goalMinutes,
-            today = summary.today,
-            restDays = summary.restDays.toSet(),
-        )
-
-        // Only when a rest day was actually carried. The disclosure matters — a run
-        // that quietly survived a missed day and said nothing would be a lie by
-        // omission — but the other three cases only restated the squares above, and
-        // the standing rule ("a run keeps going through one quiet day a week") was a
-        // notice printed on every visit for a thing that happens rarely. Saying it at
-        // the moment it applies teaches it better than saying it always, and this
-        // screen had four paragraphs of prose stacked under one picture.
-        if (summary.restDays.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                restSentence(summary),
-                color = colors.muted,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        if (summary.daysRead > 0) {
-            Spacer(Modifier.height(14.dp))
-            Text(
-                // The number that never resets. A reader whose run has just ended
-                // still has this one, and it is the honest total rather than the
-                // fragile one — the reading survives whatever the chain does. Set
-                // quietly: it is a second fact, and it was competing with the one the
-                // screen is named after.
-                if (summary.daysRead == 1) "One day of reading, all told."
-                else "${summary.daysRead} days of reading, all told.",
-                color = colors.muted,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-
-        Spacer(Modifier.height(26.dp))
-        // The day's quotation, keyed on the same local day the reminder uses, so the
-        // sentence here and the one in tonight's notification are the same sentence.
-        // Every line is public domain and verified against a primary text; see
-        // ReadingQuotes.
-        val quote = ReadingQuotes.forDay(summary.today)
-        Text(
-            "“${quote.text}”",
-            color = colors.muted,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            quote.author,
-            color = colors.muted,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelSmall,
-        )
-
-        Spacer(Modifier.height(26.dp))
-        // Milestones and Level hang off the streak screen rather than the tab bar:
-        // they are things you look at occasionally, not destinations.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SecondaryLink(
-                "Milestones", onOpenMilestones, Modifier.weight(1f),
-                icon = QuireIcons.Milestone,
-            )
-            SecondaryLink(
-                "Level ${summary.level.index}", onOpenLevel, Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-        PrimaryButton("Continue", onContinue)
-        Spacer(Modifier.height(10.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(QuireShapes.button)
-                .border(1.dp, colors.border, QuireShapes.button)
-                .clickable(onClick = onShare)
-                .padding(vertical = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val scroll = rememberScrollState()
+    ColourBehindClock(scroll, 300.dp)
+    Box(modifier.fillMaxSize().background(colors.bg)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Column(
+                Modifier.fillMaxWidth().clip(QuireShapes.head).background(areaBrush())
+                    .statusBarsPadding().padding(bottom = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                QuireIcon(
-                    QuireIcons.Share,
-                    contentDescription = null,
-                    tint = colors.ink,
-                    size = QuireIcons.Size.Small,
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    IconAction(QuireIcons.Back, QuireStrings.BACK, onBack, tint = Color.White)
+                    Spacer(Modifier.weight(1f))
+                    IconAction(QuireIcons.Share, "Share your streak", onShare, tint = Color.White)
+                }
+                Gathering(quires.sheets, Modifier.offset(y = (-30).dp).width(212.dp))
+                Text(
+                    StreakWords.headline(summary), color = Color.White,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.displayLarge,
+                    modifier = Modifier.offset(y = (-18).dp).padding(horizontal = 24.dp)
+                        .semantics { heading() },
                 )
-                Text("Share Streak", color = colors.ink,
-                    style = MaterialTheme.typography.labelLarge)
+                Text(
+                    QuireStrings.quireSentence(quires), color = Color.White.copy(alpha = 0.9f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                    modifier = Modifier.offset(y = (-10).dp).padding(horizontal = 40.dp),
+                )
+            }
+
+            Column(
+                Modifier.padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 130.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                QuireCard {
+                    FourWeeks(summary)
+                    StreakWords.rest(summary)?.let {
+                        Text(
+                            it, color = colors.muted, textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
+                        )
+                    }
+                }
+                QuireCard {
+                    QuireRow(
+                        "Milestones",
+                        subtitle = summary.locked.firstOrNull()?.let { "Next, ${it.title.lowercase()}" }
+                            ?: "Every one reached",
+                        icon = QuireIcons.Milestone, onClick = onOpenMilestones,
+                    )
+                    RowLine()
+                    QuireRow(
+                        "Level", subtitle = "${summary.level.name}, ${summary.xp} points",
+                        icon = QuireIcons.Streak, onClick = onOpenLevel,
+                    )
+                }
+                // The day's quotation, keyed on the same local day the reminder uses.
+                // Every line is public domain and verified against a primary text.
+                val quote = ReadingQuotes.forDay(summary.today)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        "“${quote.text}”", color = colors.ink, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(quote.author, color = colors.muted, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
-        Spacer(Modifier.navigationBarsPadding())
+        Foot(Modifier.align(Alignment.BottomCenter)) {
+            PrimaryButton(StreakWords.button(summary), onRead)
+        }
     }
 }
 
 /**
- * The sentence under the number.
+ * What the streak screen says, apart from it so that a test can hold it to the truth.
  *
- * Written from what actually happened. A reader on day one is not told they have
- * read every day this week — and since a run may now span a rest day, no line here
- * claims the days were consecutive either. "You've read every day this week" was
- * exactly that claim, and it is false for any run that carried one.
+ * Written from what actually happened. A run may span a rest day, so nothing here
+ * claims the days were consecutive, and a run that has ended is stated and not mourned.
  */
-private fun streakSentence(summary: HabitSummary): String = when {
-    summary.currentStreak == 0 && summary.longestStreak == 0 ->
-        "Read today to begin a run."
-    summary.currentStreak == 0 ->
-        "Your longest run was ${summary.longestStreak} days. Today can start the next."
-    summary.currentStreak == 1 -> "You showed up today."
-    else -> "${summary.currentStreak} days of reading in this run."
+object StreakWords {
+
+    fun headline(summary: HabitSummary): String = when {
+        summary.currentStreak == 1 -> "1 day"
+        summary.currentStreak > 1 -> "${summary.currentStreak} days"
+        summary.daysRead == 0 -> "Fold the first sheet"
+        else -> "Start a new run"
+    }
+
+    /**
+     * What the run had to carry, named rather than hidden.
+     *
+     * Only when a rest day was actually carried. A run that quietly survived a missed
+     * day and said nothing would be a lie by omission; a rule printed on every visit
+     * for something that happens rarely is clutter.
+     */
+    fun rest(summary: HabitSummary): String? = when (summary.restDays.size) {
+        0 -> null
+        1 -> "The dashed day was a rest. One a week never breaks a run."
+        else -> "The dashed days were rests. One a week never breaks a run."
+    }
+
+    /** The button names what is left today, because that is what pressing it is for. */
+    fun button(summary: HabitSummary): String {
+        val left = summary.goalMinutes - summary.minutesToday
+        return when {
+            summary.goalMet -> "Keep reading"
+            summary.minutesToday > 0 && left == 1 -> "Read today's last minute"
+            summary.minutesToday > 0 -> "Read today's last $left minutes"
+            summary.daysRead == 0 -> QuireStrings.START_READING
+            else -> "Read for ${summary.goalMinutes} minutes"
+        }
+    }
 }
 
 /**
- * What the run had to carry, named rather than hidden.
+ * Four weeks of real history, with the days of the week over it.
  *
- * A rest day is a day with no reading, and saying so is the whole difference between
- * forgiveness and a repaired number. It is stated as a fact and never as a cost:
- * nothing was spent, nothing is owed, and the figure above never counted it.
- */
-private fun restSentence(summary: HabitSummary): String = when (summary.restDays.size) {
-    // Called only when there is a rest day to disclose; the no-rest-day wordings it
-    // used to carry were captions for the heatmap, and the heatmap does not need one.
-    0 -> ""
-    1 -> "One quiet day along the way, carried — not counted."
-    else -> "${summary.restDays.size} quiet days along the way, carried — not counted."
-}
-
-/**
- * Four weeks of real history.
- *
- * The record of truth, and the reason forgiveness here cannot quietly become a lie:
- * a rest day is drawn as the empty square it is, outlined so the reader can see
- * *which* empty day the run carried. Filling it in would be the streak-freeze
- * mistake — a day nobody read, painted as a day they did.
+ * A day with no reading is an empty square and a rest day is a dashed one. Filling a
+ * rest day in would be the streak-freeze mistake: a day nobody read, painted as a day
+ * they did.
  */
 @Composable
-private fun Heatmap(
-    days: List<ReadingDay>,
-    goalMinutes: Int,
-    today: Long,
-    restDays: Set<Long>,
-) {
+private fun FourWeeks(summary: HabitSummary) {
     val colors = Quire.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val days = summary.month()
+    val rests = summary.restDays.toSet()
+    val read = days.count { it.minutes > 0 }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp)
+            // Twenty-eight unlabelled squares is not something to read out.
+            .clearAndSetSemantics { contentDescription = "Read on $read of the last 28 days" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth()) {
+            days.take(7).forEach { day ->
+                Text(
+                    LocalDate.ofEpochDay(day.epochDay).dayOfWeek.letter(),
+                    color = colors.muted, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f),
+                )
+            }
+        }
         days.chunked(7).forEach { week ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth()) {
                 week.forEach { day ->
-                    // Intensity by how much of the goal was met, so a heavy day
-                    // reads darker than a bare one — the handoff's colour-mix.
-                    val ratio = if (goalMinutes <= 0) 0f
-                    else (day.minutes.toFloat() / goalMinutes).coerceIn(0f, 1f)
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(QuireShapes.chip)
-                            .background(
-                                if (ratio <= 0f) colors.border.copy(alpha = 0.45f)
-                                else colors.accent.copy(alpha = 0.25f + 0.75f * ratio)
-                            )
-                            .then(
-                                when {
-                                    day.epochDay == today ->
-                                        Modifier.border(2.dp, colors.accent, QuireShapes.chip)
-                                    // A muted outline on an empty square: the run
-                                    // reached this day and nobody read. Deliberately
-                                    // quieter than today's accent ring — it is a
-                                    // note, not an alarm.
-                                    day.epochDay in restDays ->
-                                        Modifier.border(1.5.dp, colors.muted, QuireShapes.chip)
-                                    else -> Modifier
-                                }
-                            ),
-                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        DaySquare(
+                            day, summary.goalMinutes,
+                            today = day.epochDay == summary.today, rest = day.epochDay in rests,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Milestones: achieved above, locked below, no counts. */
+private fun DayOfWeek.letter(): String = name.take(1)
+
+@Composable
+private fun DaySquare(day: ReadingDay, goalMinutes: Int, today: Boolean, rest: Boolean) {
+    val colors = Quire.colors
+    // Intensity by how much of the goal was met, so a heavy day reads darker.
+    val ratio = if (goalMinutes <= 0) 0f
+    else (day.minutes.toFloat() / goalMinutes).coerceIn(0f, 1f)
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        Modifier.size(42.dp)
+            .then(if (today) Modifier.border(2.dp, colors.accent, RoundedCornerShape(15.dp)) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(shape).background(
+                if (ratio <= 0f) colors.bgAlt
+                else lerp(colors.card, colors.accent, 0.3f + 0.7f * ratio),
+            ),
+        )
+        if (rest) {
+            Canvas(Modifier.size(34.dp)) {
+                drawRoundRect(
+                    colors.muted,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(11.dp.toPx()),
+                    style = Stroke(
+                        1.6.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------- milestones
+
+/** Every milestone as a stamp: inked once reached, an outline until then. */
 @Composable
 fun MilestonesScreen(
     summary: HabitSummary,
-    onBack: () -> Unit = {},
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Quire.colors
+    val achieved = summary.achieved.map { it.id }.toSet()
+    val all = summary.achieved + summary.locked
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
+        modifier.fillMaxSize().background(Quire.colors.bg)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 26.dp, bottom = 120.dp),
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BackRow("Milestones", onBack)
-        Spacer(Modifier.height(18.dp))
-
-        if (summary.achieved.isNotEmpty()) {
-            MilestoneGroup(summary.achieved, achieved = true)
-            Spacer(Modifier.height(18.dp))
-        }
-        if (summary.locked.isNotEmpty()) {
-            MilestoneGroup(summary.locked, achieved = false)
-        }
-    }
-}
-
-@Composable
-private fun MilestoneGroup(milestones: List<Milestone>, achieved: Boolean) {
-    val colors = Quire.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(QuireShapes.card)
-            .background(colors.bgAlt),
-    ) {
-        milestones.forEach { milestone ->
+        ScreenHead("Milestones", onBack, Modifier.offset(x = (-8).dp))
+        all.chunked(2).forEach { pair ->
+            // Both cards as tall as the taller, or a row with one long line in it steps.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (achieved) Modifier.background(colors.accent)
-                            else Modifier.border(1.5.dp, colors.border, CircleShape)
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (achieved) {
-                        QuireIcon(
-                            QuireIcons.Done,
-                            // The milestone's title is the next thing read out.
-                            contentDescription = null,
-                            tint = colors.buttonText,
-                            size = 14.dp,
-                        )
-                    }
-                }
-                Spacer(Modifier.size(14.dp))
-                Column {
-                    Text(
-                        milestone.title,
-                        color = if (achieved) colors.ink else colors.muted,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        milestone.detail,
-                        color = colors.muted,
-                        style = MaterialTheme.typography.bodyMedium,
+                pair.forEach { milestone ->
+                    MilestoneCard(
+                        milestone, milestone.id in achieved,
+                        Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
-/** Level and XP. */
+@Composable
+private fun MilestoneCard(milestone: Milestone, reached: Boolean, modifier: Modifier) {
+    val colors = Quire.colors
+    QuireCard(modifier.semantics(mergeDescendants = true) {}) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Stamp(milestone.id, reached)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                milestone.title, textAlign = TextAlign.Center,
+                color = if (reached) colors.ink else colors.muted,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                milestone.detail.removeSuffix("."), textAlign = TextAlign.Center,
+                color = colors.muted, style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** What a milestone's stamp is printed with. */
+private data class Ink(@DrawableRes val icon: Int, val colour: Color)
+
+private fun inkOf(id: String): Ink = when (id) {
+    "first_page" -> Ink(QuireIcons.Book, Color(0xFF2F6191))
+    "first_ten" -> Ink(QuireIcons.Goal, Color(0xFFA95A26))
+    "first_chapter" -> Ink(QuireIcons.Bookmark, Color(0xFF3E6B4B))
+    "first_book" -> Ink(QuireIcons.Done, Color(0xFF7A4468))
+    "three_days" -> Ink(QuireIcons.Streak, Color(0xFFA8473F))
+    "one_week" -> Ink(QuireIcons.Milestone, Color(0xFF214F7C))
+    "ten_hours" -> Ink(QuireIcons.Hours, Color(0xFF806217))
+    "five_books" -> Ink(QuireIcons.Library, Color(0xFF4A5578))
+    else -> Ink(QuireIcons.Milestone, Color(0xFF4A5578))
+}
+
+/** A round stamp with a cut edge. Grey on E-ink, like everything else there. */
+@Composable
+private fun Stamp(id: String, reached: Boolean) {
+    val colors = Quire.colors
+    val ink = inkOf(id)
+    val fill = when {
+        !reached -> colors.bgAlt
+        Quire.theme == QuireThemeName.EINK -> Color(0xFF3A3A3A)
+        else -> ink.colour
+    }
+    Box(Modifier.size(74.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val middle = Offset(size.width / 2, size.height / 2)
+            val outer = size.width * 0.485f
+            val inner = size.width * 0.445f
+            val edge = Path().apply {
+                repeat(TEETH * 4) { i ->
+                    val angle = 2 * PI * i / (TEETH * 4)
+                    val r = if (i % 4 < 2) outer else inner
+                    val x = middle.x + (r * cos(angle)).toFloat()
+                    val y = middle.y + (r * sin(angle)).toFloat()
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+            drawPath(edge, fill)
+            if (reached) {
+                drawCircle(
+                    Color.White.copy(alpha = 0.5f), size.width * 0.36f, middle,
+                    style = Stroke(1.4.dp.toPx()),
+                )
+            } else {
+                drawPath(
+                    edge, colors.border,
+                    style = Stroke(
+                        1.6.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+                    ),
+                )
+            }
+        }
+        QuireIcon(
+            ink.icon, contentDescription = if (reached) "Reached" else "Not yet",
+            tint = if (reached) Color.White else colors.muted, size = 25.dp,
+        )
+    }
+}
+
+private const val TEETH = 14
+
+// ------------------------------------------------------------------------ level
+
+/** Where the reader's minutes and books have got them. */
 @Composable
 fun LevelScreen(
     summary: HabitSummary,
-    onBack: () -> Unit = {},
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Quire.colors
+    val scroll = rememberScrollState()
+    ColourBehindClock(scroll, 200.dp)
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 26.dp, bottom = 120.dp),
+        modifier.fillMaxSize().background(colors.bg).verticalScroll(scroll),
     ) {
-        BackRow("Level ${summary.level.index} · ${summary.level.name}", onBack)
-        Spacer(Modifier.height(14.dp))
-
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(QuireShapes.chip)
-                .background(colors.border),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(summary.levelProgress.toFloat().coerceIn(0f, 1f))
-                    .height(6.dp)
-                    .clip(QuireShapes.chip)
-                    .background(colors.accent),
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = summary.nextLevel?.let {
-                "${summary.xp} XP · ${it.minXp - summary.xp} to ${it.name}"
-            } ?: "${summary.xp} XP · every level reached",
-            color = colors.muted,
-            style = MaterialTheme.typography.labelSmall,
-        )
-
-        Spacer(Modifier.height(24.dp))
         Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(QuireShapes.card)
-                .background(colors.bgAlt),
+            Modifier.fillMaxWidth().clip(QuireShapes.head).background(areaBrush())
+                .statusBarsPadding().padding(bottom = 28.dp),
         ) {
-            Levels.all.forEach { level ->
-                val current = level.index == summary.level.index
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .clip(QuireShapes.pill)
-                            .background(if (current) colors.accent else Color.Transparent)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            "${level.index}",
-                            color = if (current) colors.buttonText else colors.muted,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        level.name,
-                        color = if (current) colors.ink else colors.muted,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "${level.minXp} XP",
-                        color = colors.muted,
-                        style = MaterialTheme.typography.labelSmall,
+            IconAction(
+                QuireIcons.Back, QuireStrings.BACK, onBack, tint = Color.White,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+            Column(Modifier.padding(horizontal = 24.dp).padding(top = 10.dp)) {
+                Text(
+                    "Level ${summary.level.index}", color = Color.White.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    summary.level.name, color = Color.White,
+                    style = MaterialTheme.typography.displayLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.height(16.dp))
+                ProgressLine(
+                    summary.levelProgress.toFloat(), height = 8.dp,
+                    track = Color.White.copy(alpha = 0.24f), fill = Color.White,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    summary.nextLevel?.let {
+                        "${summary.xp} points, ${it.minXp - summary.xp} to ${it.name}"
+                    } ?: "${summary.xp} points, every level reached",
+                    color = Color.White.copy(alpha = 0.92f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        Column(
+            Modifier.navigationBarsPadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            QuireCard {
+                Levels.all.forEachIndexed { i, level ->
+                    if (i > 0) RowLine()
+                    val reached = level.index <= summary.level.index
+                    QuireRow(
+                        level.name, value = "%,d".format(level.minXp),
+                        tint = if (reached) null else colors.muted,
+                        leading = {
+                            Box(
+                                Modifier.size(32.dp).clip(CircleShape)
+                                    .background(if (reached) colors.accent else colors.bgAlt),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (level.index < summary.level.index) {
+                                    QuireIcon(
+                                        QuireIcons.Done, contentDescription = "Reached",
+                                        tint = colors.buttonText, size = 16.dp,
+                                    )
+                                } else {
+                                    Text(
+                                        "${level.index}",
+                                        color = if (reached) colors.buttonText else colors.muted,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
+                        },
                     )
                 }
             }
+            Text(
+                "A minute of reading is ${Levels.XP_PER_MINUTE} point. A finished book is ${Levels.XP_PER_BOOK}.",
+                color = colors.muted, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
     }
 }
 
-/** "How much would you like to read today?" — the handoff's four options. */
+// ------------------------------------------------------------------------- goal
+
+/** "How much would you like to read each day?", asked once, on first run. */
 @Composable
 fun GoalScreen(
     selected: Int,
@@ -455,266 +532,204 @@ fun GoalScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = Quire.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .padding(horizontal = 26.dp)
-            .padding(top = 60.dp, bottom = 30.dp),
-    ) {
-        Text(
-            "How much would you like to read today?",
-            color = colors.ink,
-            style = MaterialTheme.typography.headlineLarge,
-        )
-        Spacer(Modifier.height(28.dp))
-
-        // The presets keep their full-width rows: on first run this is the reader's
-        // first decision and four clear answers beat a control they have to work out.
-        // A number of their own is one row further down, where it does not compete.
-        Goals.PRESETS.forEach { minutes ->
-            val active = minutes == selected
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .clip(QuireShapes.button)
-                    .background(if (active) colors.accentSoft else colors.bgAlt)
-                    .then(
-                        if (active) Modifier.border(1.5.dp, colors.accent, QuireShapes.button)
-                        else Modifier
-                    )
-                    .clickable { onSelect(minutes) }
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "$minutes min",
-                    color = if (active) colors.accent else colors.ink,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Spacer(Modifier.weight(1f))
-                if (minutes == Goals.RECOMMENDED) {
-                    Text(
-                        "Recommended",
-                        color = colors.muted,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
-        }
-
-        // The row that exists so "one of these four" is not the whole answer. It
-        // shows the current number whatever it is, so a reader on seventeen minutes
-        // sees seventeen rather than nothing selected.
-        val custom = selected !in Goals.PRESETS
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(QuireShapes.button)
-                .background(if (custom) colors.accentSoft else colors.bgAlt)
-                .then(
-                    if (custom) Modifier.border(1.5.dp, colors.accent, QuireShapes.button)
-                    else Modifier
-                )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Column(modifier.fillMaxSize().background(colors.bg).statusBarsPadding()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 20.dp),
         ) {
-            GoalStep(
-                "−",
-                enabled = selected > Goals.MIN,
-                onClick = { onSelect(Goals.decrease(selected)) },
-            )
-            Spacer(Modifier.weight(1f))
             Text(
-                "$selected min",
-                color = if (custom) colors.accent else colors.ink,
-                style = MaterialTheme.typography.titleLarge,
+                "How much would you like to read each day?", color = colors.ink,
+                style = MaterialTheme.typography.displayMedium,
+                modifier = Modifier.semantics { heading() },
             )
-            Spacer(Modifier.weight(1f))
-            GoalStep(
-                "+",
-                enabled = selected < Goals.MAX,
-                onClick = { onSelect(Goals.increase(selected)) },
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Small is fine. You can change it whenever you like.", color = colors.muted,
+                style = MaterialTheme.typography.bodyLarge,
             )
+            Spacer(Modifier.height(48.dp))
+            GoalPicker(selected, onSelect)
         }
-
-        Spacer(Modifier.weight(1f))
-        PrimaryButton("Continue", onContinue)
-        Spacer(Modifier.navigationBarsPadding())
+        Foot { PrimaryButton("Start with ${minutes(selected)}", onContinue) }
     }
 }
 
-/** "10 minutes ✓ / You showed up today." */
+/**
+ * Any number of minutes, with the four most people want one tap away.
+ *
+ * One control for first run and for Settings. There used to be a list of rows on one
+ * and a stepper with chips on the other, and they answered the same question.
+ */
+@Composable
+fun GoalPicker(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = Quire.colors
+    val haptics = LocalHapticFeedback.current
+    fun set(value: Int) {
+        if (value != selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onSelect(value)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Dimmed and inert at a limit rather than removed: a control that
+            // disappears moves everything beside it.
+            val canLess = selected > Goals.MIN
+            val canMore = selected < Goals.MAX
+            IconAction(
+                QuireIcons.Less, QuireStrings.GOAL_LESS, { set(Goals.decrease(selected)) },
+                size = 56.dp, background = colors.bgAlt, enabled = canLess,
+                tint = if (canLess) colors.ink else colors.muted.copy(alpha = 0.4f),
+            )
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "$selected", color = colors.ink,
+                    style = MaterialTheme.typography.displayLarge
+                        .copy(fontSize = 74.sp, lineHeight = 82.sp, letterSpacing = (-2).sp),
+                )
+                Text(
+                    if (selected == 1) "minute a day" else "minutes a day", color = colors.muted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            IconAction(
+                QuireIcons.Add, QuireStrings.GOAL_MORE, { set(Goals.increase(selected)) },
+                size = 56.dp, background = colors.bgAlt, enabled = canMore,
+                tint = if (canMore) colors.ink else colors.muted.copy(alpha = 0.4f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Goals.PRESETS.forEach { value ->
+                ChoicePill("$value", value == selected, { set(value) }, Modifier.weight(1f))
+            }
+        }
+        Text(
+            goalInPages(selected), color = colors.muted, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+fun minutes(count: Int): String = if (count == 1) "1 minute" else "$count minutes"
+
+/** A number of minutes as something a reader can picture. An average, and it says so. */
+fun goalInPages(goal: Int): String {
+    val chars = goal * ReadingEstimates.DEFAULT_WORDS_PER_MINUTE * ReadingEstimates.CHARS_PER_WORD
+    val pages = (chars / ReadingEstimates.CHARS_PER_PAGE).toInt().coerceAtLeast(1)
+    return if (pages == 1) "About a page a day" else "About $pages pages a day"
+}
+
+// ---------------------------------------------------------------------- moments
+
+/**
+ * The day's goal, met.
+ *
+ * The whole screen, because it happens once a day at most and is the point of the
+ * number the reader set. Two ways on, and neither is a trick: going back to the book
+ * goes back to the book.
+ */
 @Composable
 fun GoalCompleteScreen(
     goalMinutes: Int,
-    onContinue: () -> Unit,
+    daysRead: Int,
+    onKeepReading: (() -> Unit)?,
+    onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Quire.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .padding(horizontal = 26.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    val quires = Quires.of(daysRead)
+    Moment(
+        modifier.background(areaBrush()),
+        foot = {
+            if (onKeepReading != null) {
+                AreaButton("Keep reading", onKeepReading)
+                TextAction("That's enough for today", onDone, color = Color.White)
+            } else {
+                AreaButton(QuireStrings.BACK_TO_LIBRARY, onDone)
+            }
+        },
     ) {
+        Gathering(quires.sheets.coerceAtLeast(1), Modifier.width(236.dp))
+        Spacer(Modifier.height(20.dp))
         Text(
-            "$goalMinutes minutes ✓",
-            color = colors.ink,
-            style = MaterialTheme.typography.displayLarge,
+            "${minutes(goalMinutes)}, done", color = Color.White, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.displayLarge.copy(fontSize = 40.sp, lineHeight = 47.sp),
+            modifier = Modifier.semantics { heading() },
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "You showed up today.",
-            color = colors.muted,
+            if (quires.justBound) "Seven sheets folded. That quire is bound."
+            else "Today's sheet is folded. ${
+                if (quires.left == 1) "One more day binds the quire."
+                else "${quires.left} more days bind the quire."
+            }",
+            color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Spacer(Modifier.height(34.dp))
-        PrimaryButton("Continue", onContinue)
     }
 }
 
-/** Percentage of the daily goal met, for the Library card. */
-fun HabitSummary.goalPercent(): Int =
-    if (goalMinutes <= 0) 0
-    else ((minutesToday.toDouble() / goalMinutes) * 100).roundToInt().coerceIn(0, 100)
-
 /**
- * The book completion screen.
+ * A finished book.
  *
- * Deliberately quiet. The handoff gives finishing a book a checkmark and a short
- * sentence rather than fanfare — the reward for reading is having read.
+ * Written and never shown until now: the reader's Finish button left the book and
+ * nothing else happened. It fills the screen with the book's own colour and says one
+ * thing. There is no "in 8 hours", because Quire does not know how long one book took.
  */
 @Composable
 fun BookCompleteScreen(
+    bookId: String,
     title: String,
+    author: String?,
+    coverPath: String?,
     pages: Int,
-    minutes: Int,
-    onBackToLibrary: () -> Unit,
+    onDone: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Quire.colors
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .padding(horizontal = 26.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    Moment(
+        modifier.background(bookBrush(bookId, coverPath)),
+        foot = {
+            AreaButton("Pick the next one", onDone, ink = bookTone(bookId, coverPath))
+            TextAction("Share this", onShare, color = Color.White)
+        },
     ) {
-        Box(
-            Modifier.size(64.dp).clip(CircleShape).background(colors.accent),
-            contentAlignment = Alignment.Center,
-        ) {
-            QuireIcon(
-                QuireIcons.Done,
-                contentDescription = null,
-                tint = colors.buttonText,
-                size = 30.dp,
-            )
-        }
-        Spacer(Modifier.height(22.dp))
-        Text(
-            "BOOK COMPLETE",
-            color = colors.muted,
-            style = MaterialTheme.typography.labelSmall,
+        BookCover(
+            bookId = bookId, title = title, coverPath = coverPath, author = author,
+            modifier = Modifier.shadow(24.dp, QuireShapes.cover).size(width = 160.dp, height = 235.dp),
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(28.dp))
         Text(
-            title,
-            color = colors.ink,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.headlineLarge,
+            "You finished it", color = Color.White, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.displayMedium.copy(fontSize = 34.sp),
+            modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
-            "$pages pages · $minutes minutes",
-            color = colors.muted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "You finished it.",
-            color = colors.ink,
+            if (pages > 0) "$title, $pages pages" else title,
+            color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Spacer(Modifier.height(30.dp))
-        PrimaryButton("Back to Library", onBackToLibrary)
     }
 }
 
-// The single welcome screen that used to live here — a headline and "Get Started" —
-// is now the first page of `ui/onboarding/OnboardingGuide`, which says the same
-// sentence and then goes on to explain where books come from, that nothing leaves
-// the device, and how to turn a page.
-
-/** A minus or a plus on the goal picker, dimmed rather than removed at a limit. */
+/** The frame both moments share: falling paper, one buzz, words in the middle. */
 @Composable
-private fun GoalStep(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = Quire.colors
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(colors.bg)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (enabled) colors.ink else colors.border,
-            style = MaterialTheme.typography.titleLarge,
-        )
-    }
-}
-
-@Composable
-private fun BackRow(title: String, onBack: () -> Unit) {
-    val colors = Quire.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "‹",
-            color = colors.ink,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.clickable(onClick = onBack),
-        )
-        Spacer(Modifier.size(12.dp))
-        Text(title, color = colors.ink, style = MaterialTheme.typography.headlineMedium)
-    }
-}
-
-@Composable
-private fun SecondaryLink(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
+private fun Moment(
+    modifier: Modifier,
+    foot: @Composable () -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    val colors = Quire.colors
-    Box(
-        modifier = modifier
-            .clip(QuireShapes.button)
-            .border(1.dp, colors.border, QuireShapes.button)
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                QuireIcon(
-                    icon,
-                    contentDescription = null,
-                    tint = colors.ink,
-                    size = QuireIcons.Size.Small,
-                )
-            }
-            Text(label, color = colors.ink, style = MaterialTheme.typography.labelLarge)
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(Unit) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    ColourBehindClock(whole = true)
+    Box(modifier.fillMaxSize()) {
+        PaperFall()
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) { content() }
+            Foot(background = Color.Transparent) { foot() }
         }
     }
 }

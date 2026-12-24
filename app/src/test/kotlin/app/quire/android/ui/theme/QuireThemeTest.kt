@@ -35,11 +35,16 @@ class QuireThemeTest {
     }
 
     @Test
-    fun `paper keeps the handoff's Light tokens exactly`() = with(QuirePalettes.Paper) {
-        assertEquals("#FDF9F6", bg.hex())
-        assertEquals("#F7EFE7", bgAlt.hex())
+    fun `paper is the colours written down for it`() = with(QuirePalettes.Paper) {
+        // Three of these moved in the redesign, on purpose. The page went a step darker
+        // so that cards could be told from it without a line round every one, and the
+        // muted ink went darker because the handoff's was 4.28:1 on a card. The ink,
+        // the accent and the reading page are the handoff's still.
+        assertEquals("#F8F3EE", bg.hex())
+        assertEquals("#FFFDFC", card.hex())
+        assertEquals("#F2EBE4", bgAlt.hex())
         assertEquals("#111B28", ink.hex())
-        assertEquals("#6A727D", muted.hex())
+        assertEquals("#616A75", muted.hex())
         assertEquals("#214F7C", accent.hex())
         assertEquals("#FDF5EF", readerBg.hex())
     }

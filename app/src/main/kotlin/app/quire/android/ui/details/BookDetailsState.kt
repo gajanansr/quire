@@ -6,12 +6,6 @@ import app.quire.core.model.Chapter
 import app.quire.core.reading.ReadingEstimates
 import kotlin.math.roundToInt
 
-enum class DetailsTab(val label: String) {
-    SYNOPSIS("Synopsis"),
-    DETAILS("Details"),
-    AUTHOR("Author"),
-}
-
 /**
  * Everything Book Details shows, derived from persisted data.
  *
@@ -46,6 +40,38 @@ data class BookDetailsState(
         else "${ReadingEstimates.currentPage(totalChars, progress)}/" +
             "${ReadingEstimates.pageCount(totalChars)}"
 
+    val pageCount: Int get() = ReadingEstimates.pageCount(totalChars)
+
+    val currentPage: Int get() = ReadingEstimates.currentPage(totalChars, progress)
+
+    val finished: Boolean get() = progress >= 1.0
+
+    /**
+     * The three figures under the title, value first.
+     *
+     * Chosen by where the reader is, because the useful number changes: before a book
+     * it is how much there is, during it is how much is left, and afterwards there is
+     * nothing left to count down. A scan has pages it can only be read by.
+     */
+    val figures: List<Pair<String, String>>
+        get() = when {
+            reflowFailed -> listOf("$percentComplete%" to "read")
+            finished -> listOf(
+                "100%" to "read", "$pageCount" to "pages",
+                "$chapterCount" to if (chapterCount == 1) "chapter" else "chapters",
+            )
+            started -> listOf(
+                "${percentComplete.coerceAtLeast(1)}%" to "read",
+                "$currentPage" to "of $pageCount pages",
+                timeLeftLabel.removeSuffix(" left") to "left",
+            )
+            else -> listOf(
+                "$chapterCount" to if (chapterCount == 1) "chapter" else "chapters",
+                "$pageCount" to "pages",
+                timeLeftLabel.removeSuffix(" left") to "to read",
+            )
+        }
+
     val timeLeftLabel: String
         get() = ReadingEstimates.timeLeftLabel(totalChars, progress) ?: "Done"
 
@@ -56,7 +82,7 @@ data class BookDetailsState(
     val started: Boolean get() = progress > 0.0
 
     /**
-     * The Synopsis tab's body.
+     * What the publisher says the book is about.
      *
      * Null when the book carries no description. Book Details would rather show an
      * honest absence than a synthesised summary of a book nobody has described.

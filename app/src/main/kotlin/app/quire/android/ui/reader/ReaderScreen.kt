@@ -1,6 +1,27 @@
 package app.quire.android.ui.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextOverflow
+import app.quire.android.R
+import app.quire.android.ui.bookmarks.Dot
+import app.quire.android.ui.common.IconAction
+import app.quire.android.ui.common.PrimaryButton
+import app.quire.android.ui.common.ProgressLine
+import app.quire.android.ui.common.RowLine
+import app.quire.android.ui.common.floating
+import app.quire.android.ui.common.pressable
+import app.quire.android.ui.theme.QuireThemeName
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -102,7 +123,10 @@ fun ReaderScreen(
     onOpenTypography: () -> Unit,
     onBookmark: () -> Unit,
     onSharePage: () -> Unit,
+    /** Turning past the last page, or saying so: the book is done. */
     onFinish: () -> Unit,
+    /** Whether the page in view is already saved, which fills the bookmark in. */
+    pageSaved: Boolean = false,
     onSelectionStart: (TextAnchor) -> Unit = {},
     onSelectionExtend: (TextAnchor) -> Unit = {},
     /** A tap while a passage is chosen: the anchor decides whether it survives. */
@@ -229,7 +253,7 @@ fun ReaderScreen(
             .onSizeChanged { pageSize = it }
             // This Box is the surface that catches every touch, so its own top-left
             // is the origin everything about the page has to be stated against. The
-            // Reader does not start at the root — the whole app sits inside a
+            // Reader need not start at the root — the whole app used to sit inside a
             // statusBarsPadding — and the blocks register where they are in the
             // *root*. Left unreconciled, a long press selected a word a status bar
             // higher than the finger. See PageTextMap.origin.
@@ -453,11 +477,13 @@ fun ReaderScreen(
                 }
             },
     ) {
+        if (state.loading) OpeningBook()
+
         PageContent(
             state = state,
             textMap = textMap,
             onContentSize = onContentSize,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().turning(state),
         )
 
         if (selecting && carets != null) {
@@ -534,7 +560,7 @@ fun ReaderScreen(
             exit = fadeOut() + slideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            TopBar(title = state.bookTitle, onBack = onBack)
+            TopBar(state, pageSaved, onBack, onBookmark)
         }
 
         AnimatedVisibility(
@@ -547,10 +573,27 @@ fun ReaderScreen(
                 state = state,
                 onOpenContents = onOpenContents,
                 onOpenTypography = onOpenTypography,
-                onBookmark = onBookmark,
                 onSharePage = onSharePage,
                 onFinish = onFinish,
             )
+        }
+
+        // The end of the book, said on the page itself. Only where there is empty
+        // paper to say it on: a last page that is full keeps its last line, and
+        // turning past it finishes the book just the same.
+        val textFoot = remember(textMap, textMap.revision) { textMap.foot() }
+        val roomAtFoot = with(density) { 150.dp.toPx() }
+        AnimatedVisibility(
+            visible = state.atBookEnd && !state.loading && !state.chromeVisible &&
+                !selecting && editing == null &&
+                textFoot != null && pageSize.height - textFoot > roomAtFoot,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box(Modifier.navigationBarsPadding().padding(horizontal = 26.dp, vertical = 28.dp)) {
+                PrimaryButton(QuireStrings.FINISH_BOOK, onFinish)
+            }
         }
     }
 }
@@ -625,9 +668,9 @@ private const val CARET_WIDTH_PX = 4f
 /**
  * How bright the screen is, while the reader is changing it.
  *
- * A bar and nothing else: no number, no dialog, nothing that outlives the gesture. It
- * is drawn against the accent rather than the page so it stays legible at the floor —
- * feedback that disappears as the screen dims is feedback exactly when it is needed.
+ * A level that fills, and nothing that outlives the gesture. The sun sits on the filled
+ * part so it stays legible at the floor — feedback that disappears as the screen dims
+ * is feedback exactly when it is needed.
  */
 @Composable
 private fun BrightnessLevel(level: Float) {
@@ -637,21 +680,74 @@ private fun BrightnessLevel(level: Float) {
         modifier = Modifier
             // Inboard of the strip the thumb is on, or the thumb covers the only
             // feedback the gesture has.
-            .padding(end = 34.dp)
-            .height(160.dp)
-            .width(5.dp)
-            .clip(QuireShapes.chip)
-            .background(colors.border),
+            .padding(end = 40.dp)
+            .floating(QuireShapes.button)
+            .size(width = 52.dp, height = 220.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(
-            Modifier
-                .fillMaxHeight(shown)
-                .width(5.dp)
-                .clip(QuireShapes.chip)
-                .background(colors.accent),
+        Box(Modifier.fillMaxHeight(shown).fillMaxWidth().background(colors.accent))
+        QuireIcon(
+            QuireIcons.Light, contentDescription = null,
+            tint = if (shown > 0.16f) colors.buttonText else colors.ink,
+            size = QuireIcons.Size.Large, modifier = Modifier.padding(bottom = 16.dp),
         )
     }
+}
+
+/** The moment before the first page is laid out. Usually too short to read. */
+@Composable
+private fun OpeningBook() {
+    val colors = Quire.colors
+    // Held back, so that a book that opens in a blink opens onto its page and not onto
+    // a flash of a message about opening it.
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(450); slow = true }
+    AnimatedVisibility(slow, enter = fadeIn(), exit = fadeOut()) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        ) {
+            QuireIcon(R.drawable.quire_mark, contentDescription = null, tint = colors.border, size = QuireIcons.Size.Hero)
+            Text("Finding your page", color = colors.muted, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/**
+ * A page arriving from the side it was turned from.
+ *
+ * Short, and only for a turn: changing the type size also moves the reader to a page
+ * that starts somewhere else, and that must not look like one. Drawn rather than laid
+ * out — `translate` inside `drawWithContent` — because the words report where they are
+ * for selection, and a layout that slid would report the wrong place for every one.
+ *
+ * Never on E-ink. A panel that takes half a second to change a pixel turns a slide into
+ * a smear.
+ */
+@Composable
+private fun Modifier.turning(state: ReaderState): Modifier {
+    if (Quire.theme == QuireThemeName.EINK) return this
+    val here = state.position
+    val layout = state.windowLayout
+    val last = remember { object { var at = here; var laidOut = layout; var seen = false } }
+    val from = remember(here, layout) {
+        val moved = compareValuesBy(
+            here, last.at, { it.chapterIndex }, { it.blockIndex }, { it.charOffset },
+        )
+        val turned = last.seen && last.laidOut == layout && moved != 0
+        last.at = here
+        last.laidOut = layout
+        last.seen = state.currentPage != null
+        if (turned) moved.coerceIn(-1, 1).toFloat() else 0f
+    }
+    val slide = remember(here, layout) { Animatable(from) }
+    LaunchedEffect(slide) { slide.animateTo(0f, tween(200, easing = LinearOutSlowInEasing)) }
+    return this
+        .graphicsLayer { alpha = 1f - abs(slide.value) * 0.85f }
+        .drawWithContent {
+            translate(left = slide.value * 34.dp.toPx()) { this@drawWithContent.drawContent() }
+        }
 }
 
 @Composable
@@ -707,11 +803,22 @@ private fun PageContent(
             // A chapter opens low on the page. That drop is what tells a reader at
             // a glance that one thing has ended and another has begun, and it is
             // the oldest signal in book design.
-            Spacer(
-                Modifier.height(
-                    with(density) { ChapterOpening.sinkPx(constraintsHeightPx).toDp() },
-                ),
-            )
+            //
+            // Quire's mark stands at the foot of that drop, the way a printer's
+            // ornament does. Inside the space the paginator has already budgeted and
+            // not in addition to it, or the page would lose its last line to it.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(with(density) { ChapterOpening.sinkPx(constraintsHeightPx).toDp() })
+                    .padding(bottom = 12.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                QuireIcon(
+                    R.drawable.quire_mark, contentDescription = null,
+                    tint = colors.accent, size = 30.dp,
+                )
+            }
             Text(
                 // The same expression the "does the chapter already say this?" check
                 // compares against, so the two cannot drift into disagreeing.
@@ -892,19 +999,11 @@ private fun marksFor(
 /**
  * What a reader can do with the passage they have chosen.
  *
- * Sits where the bottom chrome would, and replaces it: both at once would cover the
+ * Sits where the reader's tools would, and replaces them: both at once would cover the
  * page, and the reader is looking at the words, not at the controls.
  *
  * Three actions and a More, and the rule behind that division is [SelectionMenu]'s:
- * what stays in Quire is on the bar, what leaves it is behind More. Six buttons here
- * would be a bar wider than the text it sits over, on the one screen in the app whose
- * whole design is that it disappears.
- *
- * **The width, because it cannot be tested here.** Horizontal padding is 12dp rather
- * than the 16dp it was, which is what buys room for the fourth control. At 14sp the
- * three labelled actions come to roughly 104, 75 and 79dp, the divider and its
- * spacing to 13, More to 40 and the container's own padding to 12 — about 329dp on a
- * 360dp phone. That arithmetic is mine and not a screen's.
+ * what stays in Quire is on the bar, what leaves it is behind More.
  */
 @Composable
 private fun SelectionActions(
@@ -917,20 +1016,11 @@ private fun SelectionActions(
 ) {
     val colors = Quire.colors
     Row(
-        modifier = modifier
-            .then(
-                if (atTop) Modifier.statusBarsPadding().padding(top = 22.dp)
-                else Modifier.navigationBarsPadding().padding(bottom = 22.dp),
-            )
-            .clip(QuireShapes.pill)
-            .background(colors.bgAlt)
-            .border(1.dp, colors.border, QuireShapes.pill)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier.besideThePage(atTop).floating(QuireShapes.pill).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SelectionMenu.PRIMARY.forEach { action ->
-            SelectionAction(
+            BarAction(
                 icon = when (action) {
                     SelectionAction.HIGHLIGHT -> QuireIcons.Highlight
                     SelectionAction.NOTE -> QuireIcons.Note
@@ -944,58 +1034,42 @@ private fun SelectionActions(
                 },
             )
         }
-        Spacer(
-            Modifier
-                .padding(horizontal = 6.dp)
-                .width(1.dp)
-                .height(22.dp)
-                .background(colors.border),
-        )
-        Box(
-            modifier = Modifier
-                .size(SWATCH_TARGET)
-                .clip(QuireShapes.pill)
-                .clickable(onClick = onMore)
-                .semantics { contentDescription = QuireStrings.MORE },
-            contentAlignment = Alignment.Center,
-        ) {
-            QuireIcon(QuireIcons.More, contentDescription = null, tint = colors.ink)
-        }
+        Box(Modifier.width(1.dp).height(24.dp).background(colors.border))
+        IconAction(QuireIcons.More, QuireStrings.MORE, onMore, size = 48.dp)
     }
 }
 
+/** Clear of the system bars, at whichever end of the page the words are not. */
+private fun Modifier.besideThePage(atTop: Boolean): Modifier = this.then(
+    if (atTop) Modifier.statusBarsPadding().padding(top = 18.dp)
+    else Modifier.navigationBarsPadding().padding(bottom = 22.dp),
+)
+
 @Composable
-private fun SelectionAction(
-    @DrawableRes icon: Int,
-    label: String,
-    onClick: () -> Unit,
-) {
+private fun BarAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
     val colors = Quire.colors
     Row(
         modifier = Modifier
-            .clip(QuireShapes.pill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp)
-            .semantics { contentDescription = label },
+            .heightIn(min = 48.dp)
+            .pressable(QuireShapes.pill, onClick = onClick)
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        QuireIcon(icon, contentDescription = null, tint = colors.ink)
-        Text(label, color = colors.ink, style = MaterialTheme.typography.labelLarge)
+        QuireIcon(icon, contentDescription = null, tint = colors.accent)
+        Text(label, color = colors.ink, maxLines = 1, style = MaterialTheme.typography.labelMedium)
     }
 }
 
 /**
  * What a reader can do with a mark they have already made.
  *
- * Reached by tapping the highlight itself, which is the only gesture that names one.
- * It is deliberately not on the selection action bar: that bar appears over the words
- * the reader is trying to read, and five swatches and a Remove would more than double
- * its width for a decision most marks never need.
+ * Shown the moment a passage is highlighted and again whenever one is tapped. The
+ * colours have names, and the name of the chosen one is said under them with what it is
+ * for: five dots with no words were five dots nobody could tell the meaning of.
  *
- * Choosing a colour leaves the row open. A colour is a thing people compare — the
- * reader has just washed their own sentence and wants to look at it — and a picker
- * that dismisses on the first tap makes trying the next one a whole new gesture.
+ * Choosing a colour leaves the card open. A colour is a thing people compare, and a
+ * picker that dismisses on the first tap makes trying the next one a whole new gesture.
  */
 @Composable
 private fun HighlightOptions(
@@ -1008,149 +1082,81 @@ private fun HighlightOptions(
     modifier: Modifier = Modifier,
 ) {
     val colors = Quire.colors
-    val theme = Quire.theme
-    Row(
+    Column(
         modifier = modifier
-            .then(
-                if (atTop) Modifier.statusBarsPadding().padding(top = 22.dp)
-                else Modifier.navigationBarsPadding().padding(bottom = 22.dp),
-            )
-            .clip(QuireShapes.pill)
-            .background(colors.bgAlt)
-            .border(1.dp, colors.border, QuireShapes.pill)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .besideThePage(atTop)
+            .padding(horizontal = 12.dp)
+            .widthIn(max = 420.dp)
+            .floating(QuireShapes.card)
+            .swallowTaps()
+            .padding(top = 12.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        HighlightColour.entries.forEach { colour ->
-            Swatch(
-                colour = colour,
-                fill = QuireHighlights.over(theme, colour),
-                chosen = colour == current,
-                onClick = { onChoose(colour) },
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HighlightColour.entries.forEach { colour ->
+                val chosen = colour == current
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .pressable(CircleShape, role = Role.RadioButton) { onChoose(colour) }
+                        .semantics { contentDescription = colour.label; selected = chosen },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // The chosen one is larger as well as ringed, so the ring is not
+                    // the only tell.
+                    Dot(colour, if (chosen) 34 else 26, ring = chosen)
+                }
+            }
         }
-        Spacer(
-            Modifier
-                .padding(horizontal = 6.dp)
-                .width(1.dp)
-                .height(22.dp)
-                .background(colors.border),
+        Text(
+            "${current.label}, ${current.meaning}", color = colors.muted,
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
-        // The other half of "a note is written against a selection *or* an existing
-        // highlight". A mark the reader has already made has no selection any more,
-        // so without this the only route to its note would be re-selecting the exact
-        // same characters — which is the one gesture in this app that is fiddly.
-        //
-        // Tinted in the accent when there is something written, so a mark carrying a
-        // note says so before it is opened. That is the only difference between the
-        // two states: the pill is drawn over the page and a second label in it would
-        // cost more width than the distinction is worth.
-        Box(
-            modifier = Modifier
-                .size(SWATCH_TARGET)
-                .clip(QuireShapes.pill)
-                .clickable(onClick = onNote)
-                .semantics {
-                    contentDescription =
-                        if (hasNote) QuireStrings.EDIT_NOTE else QuireStrings.NOTE
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            QuireIcon(
-                QuireIcons.Note,
-                contentDescription = null,
-                tint = if (hasNote) colors.accent else colors.ink,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(SWATCH_TARGET)
-                .clip(QuireShapes.pill)
-                .clickable(onClick = onRemove)
-                .semantics { contentDescription = QuireStrings.REMOVE },
-            contentAlignment = Alignment.Center,
-        ) {
-            QuireIcon(QuireIcons.Remove, contentDescription = null, tint = colors.ink)
+        RowLine()
+        Row {
+            BarAction(QuireIcons.Note, if (hasNote) QuireStrings.EDIT_NOTE else "Add a note", onNote)
+            BarAction(QuireIcons.Remove, QuireStrings.REMOVE, onRemove)
         }
     }
 }
 
-/**
- * One colour to choose from, drawn as the reader will actually see it on the page.
- *
- * Filled with the wash already composited on this theme's page rather than with the
- * translucent wash itself: a 42% colour over the pill's own surface is a different
- * colour from the same 42% over the reading page, and a swatch that lies about the
- * result is the one thing a colour picker must not do.
- *
- * The hairline is always there and the chosen one is *ringed*, in ink. Marking the
- * choice by a colour change would be invisible on E-ink, where the five differ only
- * in tone and the ring is the one signal that does not compete with them.
- */
+/** Keeps a tap on the space between two buttons from turning the page behind them. */
+private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
+
 @Composable
-private fun Swatch(
-    colour: HighlightColour,
-    fill: Color,
-    chosen: Boolean,
-    onClick: () -> Unit,
+private fun TopBar(
+    state: ReaderState,
+    pageSaved: Boolean,
+    onBack: () -> Unit,
+    onBookmark: () -> Unit,
 ) {
     val colors = Quire.colors
-    Box(
-        modifier = Modifier
-            .size(SWATCH_TARGET)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = colour.label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (chosen) SWATCH_CHOSEN else SWATCH_DOT)
-                .clip(CircleShape)
-                .background(fill)
-                .border(
-                    width = if (chosen) 2.dp else 1.dp,
-                    color = if (chosen) colors.ink else colors.border,
-                    shape = CircleShape,
-                ),
-        )
-    }
-}
-
-/** Big enough to hit without looking, which is the floor for anything on a page. */
-private val SWATCH_TARGET = 40.dp
-private val SWATCH_DOT = 22.dp
-
-/** The chosen one is larger as well as ringed, so the ring is not the only tell. */
-private val SWATCH_CHOSEN = 26.dp
-
-@Composable
-private fun TopBar(title: String, onBack: () -> Unit) {
-    val colors = Quire.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.readerBg.copy(alpha = 0.96f))
-            .statusBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        QuireIcon(
-            QuireIcons.Back,
-            contentDescription = QuireStrings.BACK,
-            tint = colors.ink,
-            size = QuireIcons.Size.Large,
-            modifier = Modifier
-                .pointerInput(Unit) { detectTapGestures { onBack() } },
-        )
-        Spacer(Modifier.padding(horizontal = 10.dp))
-        Text(
-            title,
-            color = colors.muted,
-            maxLines = 1,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+    Column(Modifier.fillMaxWidth().background(colors.readerBg).swallowTaps().statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconAction(QuireIcons.Back, QuireStrings.BACK, onBack)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    state.bookTitle, color = colors.ink, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    state.chapterLabel, color = colors.muted, maxLines = 1,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            IconAction(
+                QuireIcons.Bookmark,
+                if (pageSaved) "Remove this page's bookmark" else QuireStrings.BOOKMARK,
+                onBookmark,
+                tint = if (pageSaved) colors.buttonText else colors.accent,
+                background = if (pageSaved) colors.accent else Color.Transparent,
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
     }
 }
 
@@ -1159,91 +1165,61 @@ private fun BottomBar(
     state: ReaderState,
     onOpenContents: () -> Unit,
     onOpenTypography: () -> Unit,
-    onBookmark: () -> Unit,
     onSharePage: () -> Unit,
     onFinish: () -> Unit,
 ) {
     val colors = Quire.colors
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.readerBg.copy(alpha = 0.96f))
-            .padding(horizontal = 20.dp)
-            .padding(top = 14.dp)
             .navigationBarsPadding()
-            .padding(bottom = 14.dp),
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 14.dp)
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .floating(QuireShapes.card)
+            .swallowTaps()
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(QuireShapes.chip)
-                .background(colors.border),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(state.progress.toFloat().coerceIn(0f, 1f))
-                    .height(3.dp)
-                    .clip(QuireShapes.chip)
-                    .background(colors.accent),
-            )
+        ProgressLine(state.progress.toFloat())
+        // Pages counted in the book, not in the pages currently laid out: a chapter is
+        // laid out a window at a time, so that number would be the size of the window.
+        // "About", because `ReadingEstimates` counts characters and an estimate
+        // presented as exact is worse than one honestly labelled.
+        val line = state.readingLine.split(" \u00B7 ")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            line.forEach {
+                Text(
+                    it.replaceFirstChar(Char::uppercase), color = colors.muted,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            // Pages counted in the book, not in the pages currently laid out.
-            //
-            // This read "page 12 of 719", where the denominator was the whole chapter
-            // laid out at the reader's type size. A chapter is now laid out a window
-            // at a time, so that number would be the size of the window — "page 5 of
-            // 20", resetting as the reader went. The unit that survives is the printed
-            // page: `ReadingEstimates` counts characters, which is the same measure
-            // Book Details states a book's length in, and for this 565,896-character
-            // novel it says 315, exactly what the PDF has.
-            //
-            // "about", because that is what it is. An estimate presented as exact is
-            // worse than a different unit honestly labelled — and this one has the
-            // compensation of not changing when the reader changes the type size,
-            // which the old number did on every tap.
-            text = state.readingLine,
-            color = colors.muted,
-            style = MaterialTheme.typography.labelSmall,
-        )
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ChromeAction(QuireIcons.Bookmark, QuireStrings.BOOKMARK, onBookmark)
-            ChromeAction(QuireIcons.Share, QuireStrings.SHARE, onSharePage)
-            ChromeAction(QuireIcons.Contents, QuireStrings.CONTENTS, onOpenContents)
-            ChromeAction(QuireIcons.Typography, QuireStrings.TYPOGRAPHY, onOpenTypography)
-            ChromeAction(QuireIcons.Done, QuireStrings.FINISH, onFinish)
+        if (state.atBookEnd) PrimaryButton(QuireStrings.FINISH_BOOK, onFinish)
+        Row(Modifier.fillMaxWidth()) {
+            Tool(QuireIcons.Contents, QuireStrings.CONTENTS, onOpenContents)
+            Tool(QuireIcons.Typography, QuireStrings.TYPOGRAPHY, onOpenTypography)
+            Tool(QuireIcons.Share, QuireStrings.SHARE, onSharePage)
         }
     }
 }
 
 /**
- * One action in the reader's bottom bar.
+ * One of the reader's tools, with its name under it.
  *
- * Icon only, which is what the handoff draws: the bar sits under the page the whole
- * time the controls are visible, and four words compete with the prose for attention
- * in a way four quiet glyphs do not. The name survives as the content description,
- * so nothing is lost to a screen reader.
- *
- * The padding is generous on purpose — an 18dp icon is well under the 48dp minimum
- * touch target, and the tappable area, not the drawing, is what has to be big.
+ * There were five here and none had a name. One of them was a tick that closed the
+ * book, which nobody could have guessed. Three with words is quicker to use than five
+ * without, and the page is behind them only while they are asked for.
  */
 @Composable
-private fun ChromeAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+private fun RowScope.Tool(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
     val colors = Quire.colors
-    QuireIcon(
-        icon = icon,
-        contentDescription = label,
-        tint = colors.ink,
-        size = QuireIcons.Size.Large,
-        modifier = Modifier
-            .clip(QuireShapes.button)
-            .pointerInput(Unit) { detectTapGestures { onClick() } }
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-    )
+    Column(
+        Modifier.weight(1f).heightIn(min = 58.dp).pressable(QuireShapes.option, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+    ) {
+        QuireIcon(icon, contentDescription = null, tint = colors.accent, size = QuireIcons.Size.Large)
+        Text(label, color = colors.ink, style = MaterialTheme.typography.labelSmall)
+    }
 }

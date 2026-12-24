@@ -35,6 +35,7 @@ class WidgetStateTest {
         goal: Int = 10,
         minutesToday: Int = 0,
         days: List<ReadingDay> = emptyList(),
+        daysRead: Int = streak,
     ) = HabitSummary(
         days = days,
         today = today,
@@ -42,6 +43,7 @@ class WidgetStateTest {
         minutesToday = minutesToday,
         currentStreak = streak,
         longestStreak = longest,
+        daysRead = daysRead,
     )
 
     private fun snapshot(
@@ -59,7 +61,7 @@ class WidgetStateTest {
         val state = habitWidget(snapshot())
         assertEquals("Start a reading habit", state.headline)
         assertEquals("10 minutes a day", state.detail)
-        assertFalse("the flame is lit on day zero", state.lit)
+        assertEquals("a sheet is folded on day zero", 0, state.sheets)
         assertTrue("a bar is filled with no reading", state.week.none { it.filled })
     }
 
@@ -80,7 +82,6 @@ class WidgetStateTest {
         // widget is meant to bring someone back, not to mark them down.
         val state = habitWidget(snapshot(summary(streak = 0, longest = 12)))
         assertEquals("Begin a new streak", state.headline)
-        assertFalse(state.lit)
     }
 
     @Test
@@ -164,9 +165,13 @@ class WidgetStateTest {
     }
 
     @Test
-    fun `the flame is lit only when there is a streak`() {
-        assertTrue(habitWidget(snapshot(summary(streak = 1))).lit)
-        assertFalse(habitWidget(snapshot(summary(streak = 0, longest = 30))).lit)
+    fun `the quire keeps its sheets when the streak is lost`() {
+        // What the flame could not do. It was lit or it was out, and a reader who
+        // missed two days after thirty was shown the same thing as one who had never
+        // opened a book.
+        val lapsed = summary(streak = 0, longest = 30, daysRead = 31)
+        assertEquals(3, habitWidget(snapshot(lapsed)).sheets)
+        assertEquals(0, habitWidget(snapshot()).sheets)
     }
 
     // ------------------------------------------------------------ stats widget

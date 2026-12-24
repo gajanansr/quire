@@ -1,5 +1,6 @@
 package app.quire.android.ui.library
 
+import androidx.compose.ui.platform.LocalDensity
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,6 +12,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,10 +25,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.quire.android.ui.theme.Quire
 import app.quire.android.ui.theme.QuireShapes
 import app.quire.android.ui.theme.QuireThemeName
 import app.quire.android.ui.theme.LocalQuireTheme
@@ -30,10 +35,13 @@ import java.io.File
 /**
  * A book's cover.
  *
- * Real cover art when the book has it, otherwise the handoff's gradient swatch with
- * the title set over it. The handoff notes those swatches are intentionally literal
- * and meant to be replaced by real art, so both paths share a shape and size and one
- * simply supersedes the other.
+ * Real cover art when the book has it. Otherwise one is drawn: the book's own two
+ * colours, one of seven small scenes, and the title set over it. A library of files is
+ * mostly books that came with no art, and seven plain gradients in a grid was the
+ * dullest thing in the app.
+ *
+ * @param lettered whether the drawn cover carries its title. Off where the title is
+ *   already set beside it, because the same words twice is one time too many.
  */
 @Composable
 fun BookCover(
@@ -41,17 +49,12 @@ fun BookCover(
     title: String,
     coverPath: String?,
     modifier: Modifier = Modifier,
+    author: String? = null,
+    lettered: Boolean = true,
 ) {
-    val bitmap = remember(coverPath) {
-        coverPath?.let { path ->
-            runCatching {
-                val file = File(path)
-                if (!file.exists()) null else BitmapFactory.decodeFile(path)?.asImageBitmap()
-            }.getOrNull()
-        }
-    }
+    val bitmap = rememberCover(coverPath)
 
-    Box(modifier = modifier.clip(QuireShapes.chip), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.clip(QuireShapes.cover), contentAlignment = Alignment.Center) {
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
@@ -61,36 +64,101 @@ fun BookCover(
             )
         } else {
             BoxWithConstraints(
-                modifier = Modifier.fillMaxSize().background(CoverGradient.brush(bookId)),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(CoverGradient.brush(bookId))
+                    .coverScene(CoverScene.of(bookId), CoverGradient.accent(bookId)),
+                contentAlignment = Alignment.TopStart,
             ) {
-                // The same swatch serves a 54dp Continue Reading thumbnail and a
-                // full grid tile. One type size cannot do both: at thumbnail size
-                // a title set for the grid overflows into "A Hist or...".
-                val compact = maxWidth < 90.dp
-                if (!compact) {
-                    Text(
-                        text = title,
-                        color = Quire.colors.buttonText.copy(alpha = 0.92f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                } else {
-                    // Too small for a legible title; the title is already beside it.
-                    Text(
-                        text = title.take(1).uppercase(),
-                        color = Quire.colors.buttonText.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
+                // The same drawing serves a thumbnail and a full cover. Below this
+                // width no title is legible, so none is set.
+                if (lettered && maxWidth >= 72.dp) {
+                    val k = maxWidth.value / 110f
+                    // Sized by the cover and not by the reader's text setting. The cover
+                    // is a picture of fixed proportions, and larger letters in it run
+                    // over the drawing; the title is said again beside it at full size.
+                    val density = LocalDensity.current
+                    fun size(dp: Float) = with(density) { dp.dp.toSp() }
+                    Column(Modifier.padding((10 * k).dp)) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontSize = size((15.5f * k).coerceIn(12f, 27f)),
+                                lineHeight = size((18.5f * k).coerceIn(14f, 32f)),
+                                hyphens = Hyphens.Auto,
+                                lineBreak = LineBreak.Paragraph,
+                            ),
+                        )
+                        if (!author.isNullOrBlank()) {
+                            Text(
+                                text = author,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = size((11f * k).coerceIn(10f, 15f)),
+                                    lineHeight = size((15f * k).coerceIn(13f, 20f)),
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** The cover file as a bitmap, or null when there is none or it cannot be read. */
+@Composable
+private fun rememberCover(coverPath: String?): ImageBitmap? = remember(coverPath) {
+    coverPath?.let { path ->
+        runCatching {
+            val file = File(path)
+            if (!file.exists()) null else BitmapFactory.decodeFile(path)?.asImageBitmap()
+        }.getOrNull()
+    }
+}
+
+/**
+ * The deep colour of one book, for the coloured area it lends to a screen.
+ *
+ * From the real cover when there is one, so the area and the art beside it agree, and
+ * from the drawn cover's own colours when there is not. Greyscale on E-ink, like every
+ * other colour in the app.
+ */
+@Composable
+fun bookTone(bookId: String, coverPath: String?): Color {
+    val eink = LocalQuireTheme.current == QuireThemeName.EINK
+    val fromArt = remember(coverPath) {
+        coverPath?.let { path ->
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, bounds)
+                val sample = (maxOf(bounds.outWidth, bounds.outHeight) / 48).coerceAtLeast(1)
+                BitmapFactory.decodeFile(
+                    path, BitmapFactory.Options().apply { inSampleSize = sample },
+                )?.let { small ->
+                    val pixels = IntArray(small.width * small.height)
+                    small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+                    CoverTone.of(pixels)
+                }
+            }.getOrNull()
+        }
+    }
+    return if (eink) CoverGradient.plate(bookId).first
+    else fromArt ?: CoverGradient.deep(bookId)
+}
+
+/** [bookTone] as the brush a screen's coloured area is painted with. */
+@Composable
+fun bookBrush(bookId: String, coverPath: String?): Brush {
+    val tone = bookTone(bookId, coverPath)
+    return Brush.linearGradient(listOf(lerp(tone, Color.White, 0.10f), tone))
 }
 
 /**
@@ -152,8 +220,33 @@ object CoverGradient {
 
     private fun of(bookId: String): Brush {
         val (start, end) = palette[indexOf(bookId)]
-        return Brush.linearGradient(listOf(start, end))
+        // Taken down a little before type is set on it. White on the palest of the
+        // six ends measures 4.24:1 raw, and a cover's author line is small type.
+        return Brush.linearGradient(
+            listOf(lerp(start, Color.Black, SCRIM), lerp(end, Color.Black, SCRIM)),
+        )
     }
+
+    private const val SCRIM = 0.12f
+
+    /** The book's darker colour, deep enough to fill a third of a screen. */
+    internal fun deep(bookId: String): Color =
+        lerp(palette[indexOf(bookId)].first, Color.Black, 0.08f)
+
+    /** One light colour per swatch, for the scene drawn on it. */
+    private val accents = listOf(
+        Color(0xFFE9B872), Color(0xFFF2C89B), Color(0xFFE6CF7A),
+        Color(0xFFEFA9A0), Color(0xFFA5CBE0), Color(0xFFF4C1A4),
+    )
+
+    /** What the scene on a cover is drawn in. Grey on E-ink, where nothing is tinted. */
+    @Composable
+    fun accent(bookId: String): Color =
+        if (LocalQuireTheme.current == QuireThemeName.EINK) Color(0xFFE4E4E4)
+        else accents[indexOf(bookId)]
+
+    /** The same colour for a picture that leaves the app. See [colorsFor]. */
+    fun accentFor(bookId: String): Color = accents[indexOf(bookId)]
 
     /**
      * The same swatch as a greyscale plate.

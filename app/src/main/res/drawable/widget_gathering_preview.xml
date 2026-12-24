@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The gathering, for the widget picker only.
+
+  `ui/common/Paper.kt` draws the real one, from the reader's own days. The picker has no
+  reader, so this is the five days its sample says, on the same two hundred by one
+  hundred and twenty-four grid.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="45dp"
+    android:viewportWidth="200"
+    android:viewportHeight="124">
+    <path
+        android:pathData="M8,98 Q55.84,82 100,112 Q144.16,82 192,98"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
+    <path
+        android:pathData="M13,85 Q58.24,69 100,99 Q141.76,69 187,85"
+        android:strokeColor="#F6D9A6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
+    <path
+        android:pathData="M18,72 Q60.64,56 100,86 Q139.36,56 182,72"
+        android:strokeColor="#F3B7A6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
+    <path
+        android:pathData="M23,59 Q63.04,43 100,73 Q136.96,43 177,59"
+        android:strokeColor="#BFDCEB"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
+    <path
+        android:pathData="M28,46 Q65.44,30 100,60 Q134.56,30 172,46"
+        android:strokeColor="#CDE3C4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
+    <path
+        android:pathData="M33,33 Q67.84,17 100,47 Q132.16,17 167,33"
+        android:strokeColor="#6BFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+    <path
+        android:pathData="M38,20 Q70.24,4 100,34 Q129.76,4 162,20"
+        android:strokeColor="#6BFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+</vector>

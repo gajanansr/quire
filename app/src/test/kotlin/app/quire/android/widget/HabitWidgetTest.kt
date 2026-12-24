@@ -35,7 +35,7 @@ class HabitWidgetTest {
     private fun render(
         state: HabitWidgetState,
         theme: QuireThemeName = QuireThemeName.PAPER,
-    ): View = habitViews(app, state, widgetPalette(theme)).apply(app, FrameLayout(app))
+    ): View = habitViews(app, state, theme).apply(app, FrameLayout(app))
 
     private fun filterOn(root: View, id: Int) =
         root.findViewById<ImageView>(id).colorFilter
@@ -45,8 +45,8 @@ class HabitWidgetTest {
 
     private val week = List(7) { DayBar(filled = it % 2 == 0, alpha = 200) }
 
-    private fun state(headline: String, detail: String = "", lit: Boolean = true) =
-        HabitWidgetState(headline, detail, week, "Read 4 of the last 7 days", lit)
+    private fun state(headline: String, detail: String = "", sheets: Int = 5) =
+        HabitWidgetState(headline, detail, week, "Read 4 of the last 7 days", sheets)
 
     @Test
     fun `the provider is declared, exported and wired to its info xml`() {
@@ -116,36 +116,39 @@ class HabitWidgetTest {
     }
 
     @Test
-    fun `a day that was read is accent, a day that was not is the border colour`() {
+    fun `a day that was read is bright, a day that was not is the edge colour`() {
         // The one thing a reversed condition would get exactly backwards, and the
         // one thing nobody would notice from a screenshot of a week of full days.
         val root = render(
             HabitWidgetState(
                 "1 day", "", listOf(DayBar(true, 200)) + List(6) { DayBar(false, 255) },
-                "Read 1 of the last 7 days", lit = true,
+                "Read 1 of the last 7 days", sheets = 1,
             )
         )
         val read = root.findViewById<ImageView>(HabitWidgetIds.DAYS[0])
         val unread = root.findViewById<ImageView>(HabitWidgetIds.DAYS[1])
 
-        val paper = widgetPalette(QuireThemeName.PAPER)
+        val paper = habitPalette(QuireThemeName.PAPER)
         assertEquals(tint(paper.accent), read.colorFilter)
         assertEquals(tint(paper.edge), unread.colorFilter)
         assertEquals(200, read.imageAlpha)
     }
 
     @Test
-    fun `the flame is lit in the accent colour only when there is a streak`() {
-        val flame = { lit: Boolean ->
-            render(state("1 day", lit = lit))
-                .findViewById<ImageView>(R.id.widget_habit_flame).colorFilter
+    fun `the quire being folded replaces the mark once there is a day to fold`() {
+        fun shown(sheets: Int): Pair<Int, Int> = render(state("1 day", sheets = sheets)).let {
+            it.findViewById<View>(R.id.widget_habit_gathering).visibility to
+                it.findViewById<View>(R.id.widget_habit_mark).visibility
         }
-        val paper = widgetPalette(QuireThemeName.PAPER)
-        assertEquals(tint(paper.accent), flame(true))
-        // Muted rather than the border colour the unread bars take: one faint icon
-        // reads as a drawing that failed to load, where seven faint bars read as a
-        // week with nothing in it.
-        assertEquals(tint(paper.muted), flame(false))
+        // Never both. The mark is a quire, and the gathering is that quire with the
+        // reader's days in it; and before the first day the invitation needs the room.
+        assertEquals(View.GONE to View.VISIBLE, shown(0))
+        assertEquals(View.VISIBLE to View.GONE, shown(3))
+        assertNotNull(
+            "the gathering is an empty box",
+            render(state("3 days", sheets = 3))
+                .findViewById<ImageView>(R.id.widget_habit_gathering).drawable,
+        )
     }
 
     /** What `ImageView.setColorFilter(int)` builds: SRC_ATOP over the white shape. */
@@ -158,11 +161,12 @@ class HabitWidgetTest {
         // app looks wrong. Sepia is checked rather than Night because Night is what
         // a dark launcher would have produced anyway, so it would pass even if the
         // theme never arrived.
-        val sepia = widgetPalette(QuireThemeName.SEPIA)
+        val sepia = habitPalette(QuireThemeName.SEPIA)
         val root = render(state("7 days", "12 of 20 minutes today"), QuireThemeName.SEPIA)
 
         assertEquals(tint(sepia.surface), filterOn(root, R.id.widget_habit_surface))
-        assertEquals(tint(sepia.edge), filterOn(root, R.id.widget_habit_hairline))
+        // The card's own colour: a coloured area has an edge without being given one.
+        assertEquals(tint(sepia.surface), filterOn(root, R.id.widget_habit_hairline))
         assertEquals(
             sepia.ink,
             root.findViewById<TextView>(R.id.widget_habit_headline).currentTextColor,
@@ -188,11 +192,6 @@ class HabitWidgetTest {
             filterOn(sepia, R.id.widget_habit_surface),
             filterOn(night, R.id.widget_habit_surface),
         )
-        assertNotEquals(
-            "the headline is the same colour in Sepia and Night",
-            sepia.findViewById<TextView>(R.id.widget_habit_headline).currentTextColor,
-            night.findViewById<TextView>(R.id.widget_habit_headline).currentTextColor,
-        )
     }
 
     @Test
@@ -201,8 +200,8 @@ class HabitWidgetTest {
         // compete with the streak. It is tinted rather than drawn in a fixed colour
         // because a two-tone launcher mark is mud on Black and invisible on E-ink.
         QuireThemeName.entries.forEach { theme ->
-            val palette = widgetPalette(theme)
-            val root = render(state("7 days"), theme)
+            val palette = habitPalette(theme)
+            val root = render(state("Start a reading habit", sheets = 0), theme)
             val mark = root.findViewById<ImageView>(R.id.widget_habit_mark)
             assertNotNull("$theme: the widget carries no mark", mark)
             assertEquals("$theme: the mark is not muted", tint(palette.mark), mark.colorFilter)

@@ -76,12 +76,36 @@ class WidgetPaletteTest {
         QuireThemeName.entries.forEach { theme ->
             val colors = QuirePalettes.of(theme)
             val palette = widgetPalette(theme)
-            assertEquals("$theme surface", hex(colors.bg.toArgb()), hex(palette.surface))
+            // The card token, not the page: a widget is a card laid on a wallpaper, and
+            // the app now draws its cards a step lighter than its page.
+            assertEquals("$theme surface", hex(colors.card.toArgb()), hex(palette.surface))
             assertEquals("$theme edge", hex(colors.border.toArgb()), hex(palette.edge))
             assertEquals("$theme ink", hex(colors.ink.toArgb()), hex(palette.ink))
             assertEquals("$theme muted", hex(colors.muted.toArgb()), hex(palette.muted))
             assertEquals("$theme accent", hex(colors.accent.toArgb()), hex(palette.accent))
         }
+    }
+
+    @Test
+    fun `the streak widget reads on its coloured card in every theme`() {
+        QuireThemeName.entries.forEach { theme ->
+            val palette = habitPalette(theme)
+            listOf(
+                Triple("headline", palette.ink, 4.5),
+                Triple("detail line", palette.muted, 4.5),
+                Triple("day that was read", palette.accent, 3.0),
+                Triple("mark", palette.mark, 3.0),
+            ).forEach { (what, ink, floor) ->
+                val ratio = contrast(ink, palette.surface)
+                assertTrue("$theme: the $what is $ratio:1 on the streak card", ratio >= floor)
+            }
+            assertTrue(
+                "$theme: a day not read cannot be told from the card",
+                contrast(palette.edge, palette.surface) >= 1.3,
+            )
+        }
+        val grey = habitPalette(QuireThemeName.EINK).surface
+        assertTrue("E-ink's streak card is tinted", (grey shr 16 and 0xFF) == (grey and 0xFF))
     }
 
     @Test

@@ -1,5 +1,7 @@
 package app.quire.android.ui.nav
 
+import app.quire.android.ui.settings.SettingsPage
+
 /**
  * Where the reader is standing, as far as Back is concerned.
  *
@@ -15,6 +17,10 @@ data class NavSnapshot(
     val openBookId: String? = null,
     val habitScreen: HabitScreen? = null,
     val destination: QuireDestination = QuireDestination.LIBRARY,
+    /** A page behind Settings, or null on Settings itself. */
+    val settingsPage: SettingsPage? = null,
+    /** The book whose marks are being shown on their own, when they were asked for there. */
+    val marksOf: String? = null,
 )
 
 /**
@@ -39,6 +45,7 @@ fun invitationVisible(
     importing: Boolean,
     importFailed: Boolean,
     goalJustReached: Boolean,
+    bookJustFinished: Boolean = false,
 ): Boolean = offered &&
     // One term per screen `QuireRoot` draws ahead of the invitation, including the
     // ones that cannot currently coincide with an offer: onboarding, because
@@ -52,7 +59,8 @@ fun invitationVisible(
     !readingOriginal &&
     !importing &&
     !importFailed &&
-    !goalJustReached
+    !goalJustReached &&
+    !bookJustFinished
 
 /** What a press of Back should do from a given [NavSnapshot]. */
 sealed interface BackAction {
@@ -91,6 +99,22 @@ fun back(snapshot: NavSnapshot): BackAction = when {
         BackAction.Pop(snapshot.copy(habitScreen = HabitScreen.STREAK))
 
     snapshot.habitScreen != null -> BackAction.Pop(snapshot.copy(habitScreen = null))
+
+    // The licences are reached from About, so that is where they go back to.
+    snapshot.settingsPage == SettingsPage.LICENCES ->
+        BackAction.Pop(snapshot.copy(settingsPage = SettingsPage.ABOUT))
+
+    snapshot.settingsPage != null -> BackAction.Pop(snapshot.copy(settingsPage = null))
+
+    // One book's marks were opened from that book's page. The Library would be a second
+    // tap away from where the reader was standing.
+    snapshot.marksOf != null -> BackAction.Pop(
+        snapshot.copy(
+            marksOf = null,
+            openBookId = snapshot.marksOf,
+            destination = QuireDestination.LIBRARY,
+        ),
+    )
 
     snapshot.destination != QuireDestination.LIBRARY ->
         BackAction.Pop(snapshot.copy(destination = QuireDestination.LIBRARY))

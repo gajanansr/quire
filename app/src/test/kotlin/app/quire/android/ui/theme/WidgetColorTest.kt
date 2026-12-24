@@ -1,5 +1,6 @@
 package app.quire.android.ui.theme
 
+import app.quire.android.widget.habitPalette
 import android.app.Application
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -44,25 +45,36 @@ class WidgetColorTest {
         )
     }
 
+    /** The streak widget's four, which come from the coloured area and not the card. */
+    private fun assertArea(theme: QuireThemeName) {
+        val area = habitPalette(theme)
+        assertEquals("widget_area", hex(area.surface), hex(app.getColor(R.color.widget_area)))
+        assertEquals("widget_area_ink", hex(area.ink), hex(app.getColor(R.color.widget_area_ink)))
+        assertEquals("widget_area_muted", hex(area.muted), hex(app.getColor(R.color.widget_area_muted)))
+        assertEquals("widget_area_edge", hex(area.edge), hex(app.getColor(R.color.widget_area_edge)))
+    }
+
     @Test
     fun `the light widget wears Paper`() {
         val paper = QuirePalettes.Paper
-        assertToken("widget_bg", paper.bg, R.color.widget_bg)
+        assertToken("widget_bg", paper.card, R.color.widget_bg)
         assertToken("widget_ink", paper.ink, R.color.widget_ink)
         assertToken("widget_muted", paper.muted, R.color.widget_muted)
         assertToken("widget_border", paper.border, R.color.widget_border)
         assertToken("widget_accent", paper.accent, R.color.widget_accent)
+        assertArea(QuireThemeName.PAPER)
     }
 
     @Test
     @Config(qualifiers = "night")
     fun `the dark widget wears Night`() {
         val night = QuirePalettes.Night
-        assertToken("widget_bg", night.bg, R.color.widget_bg)
+        assertToken("widget_bg", night.card, R.color.widget_bg)
         assertToken("widget_ink", night.ink, R.color.widget_ink)
         assertToken("widget_muted", night.muted, R.color.widget_muted)
         assertToken("widget_border", night.border, R.color.widget_border)
         assertToken("widget_accent", night.accent, R.color.widget_accent)
+        assertArea(QuireThemeName.NIGHT)
     }
 
     @Test
@@ -74,7 +86,7 @@ class WidgetColorTest {
         // widget in a dark launcher.
         val paper = QuirePalettes.Paper
         listOf(
-            Triple("widget_bg", paper.bg, R.color.widget_bg),
+            Triple("widget_bg", paper.card, R.color.widget_bg),
             Triple("widget_ink", paper.ink, R.color.widget_ink),
             Triple("widget_accent", paper.accent, R.color.widget_accent),
         ).forEach { (name, light, id) ->
