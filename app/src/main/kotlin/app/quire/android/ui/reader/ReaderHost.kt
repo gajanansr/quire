@@ -1,5 +1,16 @@
 package app.quire.android.ui.reader
 
+import kotlinx.coroutines.delay
+import app.quire.core.reading.ReadingEstimates
+import app.quire.android.ui.common.Toast
+import app.quire.android.data.BookmarkEntity
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
@@ -78,6 +89,13 @@ fun ReaderHost(
     /** Fired when a flush pushes the reader over their daily goal. */
     onGoalReached: () -> Unit = {},
     /**
+     * Where to open, when the reader asked for somewhere in particular: a highlight, or
+     * a chapter chosen on the book's own page. Null resumes where they left off.
+     */
+    openAt: ReadingPosition? = null,
+    /** The book is finished. True the first time, false when it already was. */
+    onFinished: (Boolean) -> Unit = { onExit() },
+    /**
      * Fired with the minutes a finished session credited to today.
      *
      * The one moment there is evidence that this reader intends to come back, which
@@ -90,7 +108,6 @@ fun ReaderHost(
     var state by remember(bookId) { mutableStateOf(ReaderState()) }
     var viewport by remember { mutableStateOf(Viewport(0f, 0f)) }
     var contents by remember(bookId) { mutableStateOf<List<ChapterRef>>(emptyList()) }
-    var bookmarked by remember(bookId) { mutableStateOf(false) }
 
     /**
      * A sentence to show once and then forget — "Note saved", or why a tap on a
@@ -123,6 +140,13 @@ fun ReaderHost(
      * second tap would move the reader nowhere. Queued, two taps move them two pages.
      */
     var windowInFlight by remember(bookId) { mutableStateOf(false) }
+
+    /** Chapters counted as finished in this sitting, so paging back and forth over a
+     *  chapter break does not count it twice. */
+    val countedChapters = remember(bookId) { mutableSetOf<Int>() }
+
+    /** Pages saved without choosing words, for the filled-in bookmark. */
+    var savedPages by remember(bookId) { mutableStateOf<List<BookmarkEntity>>(emptyList()) }
 
     val composeMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -236,7 +260,11 @@ fun ReaderHost(
             PaginationStep.Wait -> Unit
 
             PaginationStep.Open -> {
-                val saved = repository.progressOf(bookId)
+                val saved = openAt ?: repository.progressOf(bookId)
+                // Nothing recorded this before. The Library's "continue reading", the
+                // widget's book and the reminder's all ask which book was opened last,
+                // and the answer was always "none of them".
+                repository.markOpened(bookId)
                 loadChapter(saved.chapterIndex, saved)
                 tracker.record()
             }
@@ -374,6 +402,39 @@ fun ReaderHost(
         }
     }
 
+    /**
+     * Counts the chapter just read to its end, once per sitting.
+     *
+     * A title page and a copyright notice are chapters to an EPUB and not to a reader,
+     * so anything shorter than a printed page is passed over. "You finished a chapter"
+     * has to be about a chapter.
+     */
+    fun countChapter() {
+        val chapter = state.chapter ?: return
+        if (chapter.charCount < ReadingEstimates.CHARS_PER_PAGE) return
+        if (!countedChapters.add(chapter.index)) return
+        scope.launch { habitRepository.recordChapterFinished() }
+    }
+
+    fun finishBook() {
+        if (windowInFlight) return
+        windowInFlight = true
+        scope.launch {
+            repository.saveProgress(bookId, state.position, state.progress)
+            val first = repository.finish(bookId)
+            if (first) {
+                val last = state.chapter
+                if (last != null && last.charCount >= ReadingEstimates.CHARS_PER_PAGE &&
+                    countedChapters.add(last.index)
+                ) {
+                    habitRepository.recordChapterFinished()
+                }
+                habitRepository.recordBookFinished()
+            }
+            onFinished(first)
+        }
+    }
+
     fun turn(forward: Boolean) {
         // Nothing paginated yet. Remember the turn rather than dropping it: with no
         // pages, "next page" reports that this is the last one, which the chapter
@@ -488,7 +549,13 @@ fun ReaderHost(
 
         // Crossing a chapter boundary.
         val target = if (forward) state.chapterIndex + 1 else state.chapterIndex - 1
+        // Turning past the last page is how a book ends. It used to do nothing at all.
+        if (forward && state.chapterCount > 0 && target >= state.chapterCount) {
+            finishBook()
+            return
+        }
         if (target < 0 || target >= state.chapterCount) return
+        if (forward) countChapter()
         // Guarded like the branch above, and for the same reason: two rapid taps at a
         // boundary launched two loads of the same chapter, which compute the same
         // answer, so two taps moved the reader one chapter and the second load
@@ -525,12 +592,23 @@ fun ReaderHost(
     // once, so a passage the reader highlights appears under their finger instead of
     // on the next visit.
     LaunchedEffect(bookId, state.chapterIndex) {
+        // The last chapter's go first. They are held by block and character, so for the
+        // moment before the new ones arrive they would be drawn over whatever words
+        // happen to sit at those places in this one.
+        state = state.copy(highlights = emptyList())
         repository.observeHighlights(bookId, state.chapterIndex).collect { marks ->
             state = state.copy(highlights = marks)
         }
     }
 
     LaunchedEffect(bookId) { contents = repository.chapterIndex(bookId) }
+
+    LaunchedEffect(bookId) {
+        repository.observeBookmarks(bookId).collect { marks ->
+            savedPages = marks.filterNot { it.isHighlight }
+        }
+    }
+    val savedHere = state.savedOnPage(savedPages)
 
     // Typography is a setting, not a session preference: someone who chose Lora at
     // 22pt should not have to choose it again next time they open a book. Pagination
@@ -558,13 +636,22 @@ fun ReaderHost(
             onBack = { persist(); onExit() },
             onOpenContents = { state = ReaderTransitions.withOverlay(state, ReaderOverlay.CONTENTS) },
             onOpenTypography = { state = ReaderTransitions.withOverlay(state, ReaderOverlay.TYPOGRAPHY) },
+            pageSaved = savedHere != null,
+            // A second tap takes it back. The mark is a place, so the page either has
+            // one or does not, and there is nothing to ask about.
             onBookmark = {
                 val snapshot = state
+                val already = savedHere
                 scope.launch {
-                    repository.addBookmark(
-                        bookId, snapshot.position, snapshot.currentPageSnippet,
-                    )
-                    bookmarked = true
+                    if (already != null) {
+                        repository.removeBookmark(already.id)
+                        notice = "Bookmark removed"
+                    } else {
+                        repository.addBookmark(
+                            bookId, snapshot.position, snapshot.currentPageSnippet,
+                        )
+                        notice = QuireStrings.PAGE_SAVED
+                    }
                 }
             },
             onSharePage = {
@@ -572,7 +659,7 @@ fun ReaderHost(
                 // sheet a chosen passage opens, so both routes look alike.
                 onShareQuote(quoteOf(state, state.currentPageText))
             },
-            onFinish = { persist(); onExit() },
+            onFinish = ::finishBook,
             onSelectionStart = { state = ReaderTransitions.selectionStarted(state, it) },
             onSelectionExtend = { state = ReaderTransitions.selectionExtended(state, it) },
             // A tap on the chosen words keeps them; a tap anywhere else lets go.
@@ -598,7 +685,7 @@ fun ReaderHost(
                 val span = snapshot.selection
                 if (span != null) {
                     scope.launch {
-                        repository.addHighlight(
+                        val id = repository.addHighlight(
                             bookId = bookId,
                             chapterIndex = snapshot.chapterIndex,
                             span = span,
@@ -607,13 +694,18 @@ fun ReaderHost(
                         )
                         // Cleared only after the row is written, so the passage stays
                         // lit until there is something saved to light it.
-                        state = ReaderTransitions.selectionCleared(state)
-                        bookmarked = true
+                        // Straight on to its colours. The words are marked already;
+                        // what is offered is the chance to say what the mark means.
+                        state = ReaderTransitions.highlightTapped(
+                            ReaderTransitions.selectionCleared(state).copy(editingHighlightId = null),
+                            id,
+                        )
                     }
                 }
             },
             onCopySelection = {
                 Sharing.copy(context, QuireStrings.SHARE, state.selectedText.trim())
+                notice = QuireStrings.COPIED
                 state = ReaderTransitions.selectionCleared(state)
             },
             onMoreSelection = { state = ReaderTransitions.selectionMoreOpened(state) },
@@ -663,19 +755,11 @@ fun ReaderHost(
         )
 
         // A brief confirmation, as the handoff shows, rather than a permanent badge.
-        if (bookmarked) {
-            BookmarkToast(onDone = { bookmarked = false })
-        }
-        notice?.let { said ->
-            BookmarkToast(onDone = { notice = null }, message = said)
-        }
+        ReaderNotice(notice, Modifier.align(Alignment.BottomCenter)) { notice = null }
 
-        // Everything that hands the passage to another app. Quire does none of it
-        // itself — no INTERNET permission, by design — so what this offers depends
-        // on what the reader has installed, which is why `handoffs` is resolved
-        // rather than assumed.
         if (state.selectionMore) {
             SelectionMoreSheet(
+                passage = state.selectedText,
                 available = state.handoffs,
                 onShare = {
                     onShareQuote(quoteOf(state, state.selectedText))
@@ -702,6 +786,8 @@ fun ReaderHost(
         state.note?.let { draft ->
             NoteSheet(
                 draft = draft,
+                colour = state.highlights.firstOrNull { it.id == draft.bookmarkId }?.colour
+                    ?: state.highlightColour,
                 onTextChange = { state = ReaderTransitions.noteTyped(state, it) },
                 onDismiss = { state = ReaderTransitions.noteClosed(state) },
                 onDelete = {
@@ -793,3 +879,46 @@ private fun quoteOf(state: ReaderState, text: String) = ShareCard.Quote(
     // the share sheet that has an answer; the others take the default.
     font = state.preferences.font,
 )
+
+/**
+ * The saved page mark that falls on the page in view, or null.
+ *
+ * By whether the marked place is on the page rather than by whether it is the page's
+ * first character: change the type size and every page starts somewhere else, and the
+ * bookmark is still on whichever one now holds the words it was made against.
+ */
+internal fun ReaderState.savedOnPage(marks: List<BookmarkEntity>): BookmarkEntity? {
+    val page = currentPage ?: return null
+    return marks.firstOrNull { mark ->
+        mark.chapterIndex == chapterIndex && page.slices.any { slice ->
+            slice.blockIndex == mark.blockIndex &&
+                (mark.charOffset in slice.startChar until slice.endChar ||
+                    (slice.length == 0 && mark.charOffset == slice.startChar))
+        }
+    }
+}
+
+/** One short line over the page, gone by itself. Never a thing to press or dismiss. */
+@Composable
+private fun ReaderNotice(text: String?, modifier: Modifier, onGone: () -> Unit) {
+    // The last words, kept while the notice fades, or it would fade out empty.
+    var shown by remember { mutableStateOf("") }
+    LaunchedEffect(text) {
+        if (text != null) {
+            shown = text
+            delay(if (text.length > 40) 4_500 else 1_800)
+            onGone()
+        }
+    }
+    AnimatedVisibility(
+        visible = text != null,
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        Toast(
+            text ?: shown,
+            Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 206.dp),
+        )
+    }
+}

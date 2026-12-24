@@ -48,6 +48,13 @@ ICONS = [
     "square-pen",       # write a note against a passage
     "languages",        # hand a passage to a translation app
     "book-a",           # hand a word to a dictionary app
+    "minus",            # one minute less on the goal picker
+    "clock",            # the daily goal, and the first-ten-minutes stamp
+    "hourglass",        # the ten-hours stamp
+    "shuffle",          # another kept line, and "Pick one for me"
+    "sun",              # theme, and the brightness level
+    "bell",             # reminders
+    "lock",             # a file that needs a password, and the privacy row
 ]
 
 # Icons that point along the reading direction and must flip when the layout does.

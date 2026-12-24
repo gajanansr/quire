@@ -76,6 +76,15 @@ object QuireIcons {
     @DrawableRes val Book = R.drawable.ic_book
     @DrawableRes val Streak = R.drawable.ic_flame
     @DrawableRes val Milestone = R.drawable.ic_award
+    @DrawableRes val Goal = R.drawable.ic_clock
+    @DrawableRes val Hours = R.drawable.ic_hourglass
+    @DrawableRes val Reminder = R.drawable.ic_bell
+    @DrawableRes val Light = R.drawable.ic_sun
+    @DrawableRes val Private = R.drawable.ic_lock
+
+    // Small adjustments.
+    @DrawableRes val Less = R.drawable.ic_minus
+    @DrawableRes val Shuffle = R.drawable.ic_shuffle
 
     /**
      * The sizes an icon is allowed to be.

@@ -1,5 +1,12 @@
 package app.quire.android.ui.reader
 
+import kotlinx.coroutines.flow.first
+import app.quire.android.ui.theme.QuireShapes
+import app.quire.android.ui.common.floating
+import app.quire.android.ui.common.IconAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,10 +69,21 @@ fun PdfFallbackScreen(
     modifier: Modifier = Modifier,
     initialPage: Int = 0,
     onPageChanged: (Int) -> Unit = {},
+    /** How many pages the file has, once it is known. Progress is measured against it. */
+    onPageCount: (Int) -> Unit = {},
+    /**
+     * The last page has come into view.
+     *
+     * Not the same as [onPageChanged] reaching it: that is the page at the top of the
+     * screen, and a short last page never gets there, so a scan could be read to its
+     * end and sit at 98% for ever.
+     */
+    onEndSeen: () -> Unit = {},
 ) {
     val colors = Quire.colors
     val rasterizer = remember(file) { AndroidPageRasterizer(file) }
     var pageCount by remember(file) { mutableStateOf(0) }
+    var counted by remember(file) { mutableStateOf(false) }
     val rendered = remember(file) { mutableStateMapOf<Int, ImageBitmap>() }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialPage)
 
@@ -78,46 +96,61 @@ fun PdfFallbackScreen(
             .collect { if (pageCount > 0) onPageChanged(it) }
     }
 
+    LaunchedEffect(listState, pageCount) {
+        // One page is all visible the moment it opens, which is not reading it.
+        if (pageCount > 1) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+                .first { it == pageCount - 1 }
+            onEndSeen()
+        }
+    }
+
     LaunchedEffect(file) {
         pageCount = withContext(Dispatchers.IO) {
             runCatching { rasterizer.pageCount() }.getOrDefault(0)
         }
+        counted = true
+        if (pageCount > 0) onPageCount(pageCount)
+        // The list was empty until now, so the page asked for could not be scrolled to
+        // when it was created.
+        if (initialPage in 1 until pageCount) listState.scrollToItem(initialPage)
     }
 
-    Column(modifier = modifier.fillMaxSize().background(colors.bg)) {
+    Box(modifier.fillMaxSize().background(colors.bg)) {
+    Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            QuireIcon(
-                QuireIcons.Back,
-                contentDescription = QuireStrings.BACK,
-                tint = colors.ink,
-                size = QuireIcons.Size.Large,
-                modifier = Modifier.clickable(onClick = onBack),
-            )
-            Spacer(Modifier.padding(horizontal = 10.dp))
-            Column {
-                Text(title, color = colors.ink, maxLines = 1,
-                    style = MaterialTheme.typography.titleMedium)
+            IconAction(QuireIcons.Back, QuireStrings.BACK, onBack)
+            Column(
+                Modifier.weight(1f).padding(end = 44.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
-                    QuireStrings.ORIGINAL_PAGES,
-                    color = colors.muted,
+                    title, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    QuireStrings.ORIGINAL_PAGES, color = colors.muted,
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
         }
 
         if (pageCount == 0) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "This file couldn't be opened.",
-                    color = colors.muted,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            // Two different blanks. Before the file has been looked at there is nothing
+            // to say; after it has, and it held no pages, there is.
+            if (counted) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "This file couldn't be opened.", color = colors.muted,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
             return@Column
         }
@@ -149,7 +182,10 @@ fun PdfFallbackScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(PAGE_ASPECT)
+                        // The page's own shape once it is known. Every page used to be
+                        // boxed as US Letter, which left bars down a tall one.
+                        .aspectRatio(bitmap?.let { it.width.toFloat() / it.height } ?: PAGE_ASPECT)
+                        .clip(QuireShapes.chip)
                         .background(colors.bgAlt),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -171,6 +207,24 @@ fun PdfFallbackScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
+
+    if (pageCount > 0) {
+        val at by remember { derivedStateOf { listState.firstVisibleItemIndex + 1 } }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp)
+                .floating(QuireShapes.button)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+        ) {
+            Text(
+                "Page $at of $pageCount", color = colors.ink,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
     }
 }
 

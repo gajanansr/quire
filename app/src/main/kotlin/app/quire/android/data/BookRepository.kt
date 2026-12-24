@@ -51,7 +51,12 @@ data class LibraryBook(
     val chapterCount: Int,
     val lastOpenedAt: Long?,
     val reflowFailed: Boolean,
-)
+    /** For "about 6h left" on the Library, which needs a length and not only a fraction. */
+    val totalChars: Int = 0,
+) {
+    val finished: Boolean get() = progress >= 1.0
+    val started: Boolean get() = progress > 0.0
+}
 
 /**
  * The single door between the UI and stored books.
@@ -89,6 +94,7 @@ class BookRepository(
                     chapterCount = row.chapterCount,
                     lastOpenedAt = row.lastOpenedAt,
                     reflowFailed = row.reflowFailed,
+                    totalChars = row.totalChars,
                 )
             }
         }
@@ -135,7 +141,39 @@ class BookRepository(
         onDataChanged()
     }
 
+    /**
+     * Where the reader is.
+     *
+     * A finished book stays finished. Progress is the start of the page in view, so
+     * looking up one passage in a book read last month would otherwise write "12%"
+     * over "finished" and put the book back at the top of the Library as something to
+     * continue. [startOver] is the only way back to unread.
+     */
     suspend fun saveProgress(bookId: String, position: ReadingPosition, progress: Double) {
+        val finished = (db.progress().find(bookId)?.progress ?: 0.0) >= FINISHED
+        writeProgress(bookId, position, if (finished) FINISHED else progress)
+    }
+
+    /**
+     * Marks a book finished, once.
+     *
+     * Returns whether this call was the one that did it, so the caller counts a book
+     * the first time and not every time its last page is reached again.
+     */
+    suspend fun finish(bookId: String): Boolean {
+        val already = (db.progress().find(bookId)?.progress ?: 0.0) >= FINISHED
+        writeProgress(bookId, progressOf(bookId), FINISHED)
+        return !already
+    }
+
+    /** Back to the first page, unread. Highlights and notes are not touched. */
+    suspend fun startOver(bookId: String) = writeProgress(bookId, ReadingPosition.START, 0.0)
+
+    private suspend fun writeProgress(
+        bookId: String,
+        position: ReadingPosition,
+        progress: Double,
+    ) {
         db.progress().save(
             ReadingProgressEntity(
                 bookId = bookId,
@@ -365,6 +403,11 @@ class BookRepository(
 
     suspend fun removeBookmark(id: Long) = db.bookmarks().remove(id)
 
+    /** Puts back a mark that was just removed, exactly as it was, note and colour too. */
+    suspend fun restoreBookmark(mark: BookmarkEntity) {
+        db.bookmarks().add(mark)
+    }
+
     /**
      * When the reader last turned a page, or null if they never have.
      *
@@ -399,6 +442,9 @@ class BookRepository(
     }
 
     companion object {
+        /** What a finished book's progress is stored as. */
+        const val FINISHED = 1.0
+
         /** Room has no list column; subjects round-trip through this separator. */
         const val SUBJECT_SEPARATOR = "|"
 

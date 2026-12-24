@@ -75,7 +75,7 @@ object ReaderLayout {
      * `ReaderLayoutTest` pins these against `QuireTypography`, so restyling the header
      * fails a test rather than losing the bottom of a page.
      */
-    internal const val LABEL_LINE_SP = 14f
+    internal const val LABEL_LINE_SP = 17f
 
     /** The gap `ReaderScreen` puts between the label and the title. */
     internal const val LABEL_GAP_DP = 10f

@@ -17,14 +17,20 @@
   launcher, on someone else's phone.
 -->
 <resources>
-    <!-- Night.bg      oklch(0.225 0.004 260) -->
-    <color name="widget_bg">#FF1B1C1E</color>
-    <!-- Night.ink     oklch(0.86 0.003 260) -->
+    <!-- Night.card oklch(0.275 0.005 260) -->
+    <color name="widget_bg">#FF26282A</color>
+    <!-- Night.ink oklch(0.86 0.003 260) -->
     <color name="widget_ink">#FFD0D1D3</color>
-    <!-- Night.muted   oklch(0.62 0.005 260) -->
-    <color name="widget_muted">#FF848689</color>
-    <!-- Night.border  oklch(0.35 0.006 260) -->
+    <!-- Night.muted oklch(0.7 0.005 260) -->
+    <color name="widget_muted">#FF9D9EA2</color>
+    <!-- Night.border oklch(0.35 0.006 260) -->
     <color name="widget_border">#FF393B3E</color>
-    <!-- Night.accent  oklch(0.72 0.09 250) -->
+    <!-- Night.accent oklch(0.72 0.09 250) -->
     <color name="widget_accent">#FF79A9DB</color>
+
+    <!-- The streak widget: habitPalette() in WidgetPalette.kt, for the same two moments. -->
+    <color name="widget_area">#FF254260</color>
+    <color name="widget_area_ink">#FFFFFFFF</color>
+    <color name="widget_area_muted">#FFDEE2E8</color>
+    <color name="widget_area_edge">#FF556C84</color>
 </resources>

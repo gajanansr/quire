@@ -20,14 +20,20 @@
   so the first frame cannot drift away from the theme that replaces it.
 -->
 <resources>
-    <!-- Paper.bg      oklch(0.985 0.006 70)  — the page the card is cut from -->
-    <color name="widget_bg">#FFFDF9F6</color>
-    <!-- Paper.ink     oklch(0.22 0.03 255) -->
+    <!-- Paper.card oklch(0.996 0.003 75) -->
+    <color name="widget_bg">#FFFFFDFC</color>
+    <!-- Paper.ink oklch(0.22 0.03 255) -->
     <color name="widget_ink">#FF111B28</color>
-    <!-- Paper.muted   oklch(0.55 0.02 255) -->
-    <color name="widget_muted">#FF6A727D</color>
-    <!-- Paper.border  oklch(0.89 0.013 65)  — also an unread day -->
-    <color name="widget_border">#FFE1D9D2</color>
-    <!-- Paper.accent  oklch(0.42 0.09 250)  — a day that was read -->
+    <!-- Paper.muted oklch(0.52 0.02 255) -->
+    <color name="widget_muted">#FF616A75</color>
+    <!-- Paper.border oklch(0.915 0.01 68) -->
+    <color name="widget_border">#FFE8E2DC</color>
+    <!-- Paper.accent oklch(0.42 0.09 250) -->
     <color name="widget_accent">#FF214F7C</color>
+
+    <!-- The streak widget: habitPalette() in WidgetPalette.kt, for the same two moments. -->
+    <color name="widget_area">#FF255480</color>
+    <color name="widget_area_ink">#FFFFFFFF</color>
+    <color name="widget_area_muted">#FFDFE6ED</color>
+    <color name="widget_area_edge">#FF587B9E</color>
 </resources>

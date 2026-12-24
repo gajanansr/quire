@@ -100,15 +100,15 @@ class WidgetLayoutBudgetTest {
     /** Every state either widget can be in, named the way a reader would find it. */
     private fun states(context: Context): List<Pair<String, RemoteViews>> = listOf(
         "streak: a fresh install" to
-            habitViews(context, habitWidget(WidgetSnapshot()), paper()),
+            habitViews(context, habitWidget(WidgetSnapshot()), QuireThemeName.PAPER),
         "streak: a week of reading" to habitViews(
             context,
             HabitWidgetState(
                 "14 days", "20 of 20 minutes today",
                 List(7) { DayBar(filled = true, alpha = 255) },
-                "Read 7 of the last 7 days", lit = true,
+                "Read 7 of the last 7 days", sheets = 7,
             ),
-            paper(),
+            QuireThemeName.PAPER,
         ),
         "stats: an empty library" to
             statsViews(context, statsWidget(WidgetSnapshot()), paper()),
@@ -199,7 +199,7 @@ class WidgetLayoutBudgetTest {
         // big box. Everything above the strip is fixed, so every pixel a reader adds
         // by resizing goes to the data.
         fun strip(heightDp: Int): Int {
-            val root = habitViews(app, habitWidget(WidgetSnapshot()), paper())
+            val root = habitViews(app, habitWidget(WidgetSnapshot()), QuireThemeName.PAPER)
                 .apply(app, FrameLayout(app))
             measured(root, app, 250, heightDp)
             return root.findViewById<View>(R.id.widget_habit_week).height

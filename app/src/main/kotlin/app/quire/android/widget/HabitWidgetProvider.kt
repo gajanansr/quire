@@ -13,5 +13,5 @@ import android.widget.RemoteViews
 class HabitWidgetProvider : QuireWidgetProvider() {
 
     override fun views(context: Context, snapshot: WidgetSnapshot): RemoteViews =
-        habitViews(context, habitWidget(snapshot), widgetPalette(snapshot.theme))
+        habitViews(context, habitWidget(snapshot), snapshot.theme)
 }

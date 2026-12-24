@@ -149,6 +149,10 @@ class PageTextMap {
         )
     }
 
+    /** How far down the page the words reach, or null before any have been laid out. */
+    fun foot(): Float? = entries.values
+        .maxOfOrNull { it.topLeft.y - origin.y + it.size.height }
+
     private fun bands(): List<Band> = entries.values.map {
         val top = it.topLeft.y - origin.y
         Band(it.blockIndex, top, top + it.size.height)

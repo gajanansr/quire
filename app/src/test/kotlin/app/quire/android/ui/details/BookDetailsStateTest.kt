@@ -116,8 +116,4 @@ class BookDetailsStateTest {
         assertTrue(state(progress = 0.01).started)
     }
 
-    @Test
-    fun `the three tabs carry the handoff's labels`() {
-        assertEquals(listOf("Synopsis", "Details", "Author"), DetailsTab.entries.map { it.label })
-    }
 }

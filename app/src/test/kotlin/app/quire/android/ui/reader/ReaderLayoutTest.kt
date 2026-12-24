@@ -368,7 +368,9 @@ class ReaderLayoutTest {
      */
     private fun drawnHeaderPx(titleLines: Int, view: Viewport = viewport): Float =
         ChapterOpening.sinkPx(view.heightPx) +
-            14f * density +
+            // Up from 14 with the smallest type size in the app, which was under the
+            // 13sp floor. The header draws it, so the header is budgeted for it.
+            17f * density +
             (if (titleLines > 0) 10f * density + 34f * density * titleLines else 0f) +
             30f * density
 
@@ -468,7 +470,7 @@ class ReaderLayoutTest {
         // with no error anywhere — so restyling has to fail this instead.
         assertEquals(
             "labelSmall's line height moved; the header budget did not",
-            14f, QuireTypography.labelSmall.lineHeight.value, 0.01f,
+            ReaderLayout.LABEL_LINE_SP, QuireTypography.labelSmall.lineHeight.value, 0.01f,
         )
         assertEquals(
             "headlineLarge's line height moved; the header budget did not",
@@ -478,7 +480,6 @@ class ReaderLayoutTest {
             "headlineLarge's type size moved; the title wrap estimate did not",
             ReaderLayout.TITLE_SIZE_SP, QuireTypography.headlineLarge.fontSize.value, 0.01f,
         )
-        assertEquals(ReaderLayout.LABEL_LINE_SP, 14f, 0.01f)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.quire.android.widget
 
+import app.quire.core.habit.Quires
 import app.quire.android.data.HabitSummary
 import app.quire.android.ui.theme.QuireThemeName
 import kotlin.math.roundToInt
@@ -65,8 +66,14 @@ data class HabitWidgetState(
      * the one fact the bars carry is also said in words.
      */
     val weekDescription: String,
-    /** Whether the flame is drawn in the accent colour rather than the muted one. */
-    val lit: Boolean,
+    /**
+     * Sheets in the quire being folded, `1..7`, or `0` for a reader who has not begun.
+     *
+     * This was a flame, lit or not. A flame has two states and goes out; the quire has
+     * seven and never loses one, so it is a better thing to leave on a home screen for
+     * somebody who missed yesterday.
+     */
+    val sheets: Int,
 )
 
 /**
@@ -107,10 +114,7 @@ fun habitWidget(snapshot: WidgetSnapshot): HabitWidgetState {
         weekDescription =
             if (read == 0) "No reading in the last ${week.size} days"
             else "Read $read of the last ${week.size} days",
-        // A lit flame only once there is a streak to show, matching StreakScreen.
-        // Drawing it in the accent colour on day zero congratulates someone for
-        // nothing, which is the thing that makes a habit widget feel fake.
-        lit = streak > 0,
+        sheets = Quires.of(habits.daysRead).sheets,
     )
 }
 

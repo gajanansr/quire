@@ -18,7 +18,17 @@ enum class QuireThemeName { PAPER, SEPIA, EINK, NIGHT, BLACK }
  */
 @Immutable
 data class QuireColors(
+    /** The page every screen is laid on. */
     val bg: Color,
+    /**
+     * A card on that page, and a sheet over it.
+     *
+     * Added for the calm redesign. Cards used to be `bgAlt` on `bg`, darker than the
+     * page they sat on, while Settings drew them the other way round, so the app had
+     * two answers to "what is raised". Now there is one: a card is always lighter.
+     */
+    val card: Color,
+    /** A quiet fill inside a card: a text field, an unchosen option, an empty day. */
     val bgAlt: Color,
     val ink: Color,
     val muted: Color,
@@ -40,21 +50,24 @@ data class QuireColors(
 object QuirePalettes {
 
     /**
-     * Paper: the handoff's Light palette, unchanged.
+     * Paper: the handoff's Light palette, with the page and its quiet text moved.
      *
-     * The one theme the handoff got right and the one nobody complained about, so
-     * its tokens are exactly as specified. Warm off-white, cool near-black ink,
-     * 16:1 on the reading page.
+     * The ink, the accent and the reading page are exactly as the handoff specifies
+     * them, 16:1 on the reading page. Two tokens moved in the calm redesign and both
+     * were measured first. The page went from L=0.985 to 0.968, because a card cannot
+     * be lighter than a page that is already almost white. And the muted tone went
+     * from 0.55 to 0.52: on the old cards it read at 4.28:1, under the 4.5:1 floor.
      */
     val Paper = QuireColors(
-        bg = oklch(0.985, 0.006, 70.0),
-        bgAlt = oklch(0.955, 0.013, 65.0),
+        bg = oklch(0.968, 0.009, 70.0),
+        card = oklch(0.996, 0.003, 75.0),
+        bgAlt = oklch(0.945, 0.012, 68.0),
         ink = oklch(0.22, 0.03, 255.0),
-        muted = oklch(0.55, 0.02, 255.0),
-        border = oklch(0.89, 0.013, 65.0),
+        muted = oklch(0.52, 0.02, 255.0),
+        border = oklch(0.915, 0.010, 68.0),
         accent = oklch(0.42, 0.09, 250.0),
         accentSoft = oklch(0.95, 0.02, 250.0),
-        buttonBg = oklch(0.2, 0.02, 255.0),
+        buttonBg = oklch(0.42, 0.09, 250.0),
         buttonText = Color.White,
         readerBg = oklch(0.975, 0.012, 60.0),
         errorBg = oklch(0.94, 0.03, 25.0),
@@ -66,19 +79,20 @@ object QuirePalettes {
      *
      * Warmth carries all the way through, accent included — a blue accent on a tan
      * page is the tell that a theme is a background swap rather than a palette. The
-     * muted tone sits at 4.9:1 on the page, which is the floor this theme is allowed
+     * muted tone sits at 5.3:1 on the page, which is the floor this theme is allowed
      * to reach: warm greys lose contrast faster than neutral ones as they lighten.
      */
     val Sepia = QuireColors(
         bg = oklch(0.930, 0.028, 80.0),
-        bgAlt = oklch(0.885, 0.035, 78.0),
+        card = oklch(0.960, 0.020, 82.0),
+        bgAlt = oklch(0.905, 0.032, 78.0),
         ink = oklch(0.30, 0.035, 60.0),
-        muted = oklch(0.50, 0.028, 65.0),
-        border = oklch(0.845, 0.030, 78.0),
+        muted = oklch(0.48, 0.028, 65.0),
+        border = oklch(0.880, 0.030, 78.0),
         accent = oklch(0.45, 0.08, 55.0),
-        accentSoft = oklch(0.885, 0.040, 70.0),
-        buttonBg = oklch(0.30, 0.035, 60.0),
-        buttonText = oklch(0.95, 0.020, 82.0),
+        accentSoft = oklch(0.905, 0.040, 70.0),
+        buttonBg = oklch(0.45, 0.08, 55.0),
+        buttonText = oklch(0.98, 0.015, 82.0),
         readerBg = oklch(0.925, 0.030, 80.0),
         errorBg = oklch(0.88, 0.030, 30.0),
         errorText = oklch(0.44, 0.13, 28.0),
@@ -102,14 +116,15 @@ object QuirePalettes {
      */
     val Eink = QuireColors(
         bg = oklch(0.935, 0.0, 0.0),
-        bgAlt = oklch(0.890, 0.0, 0.0),
+        card = oklch(0.970, 0.0, 0.0),
+        bgAlt = oklch(0.900, 0.0, 0.0),
         ink = oklch(0.19, 0.0, 0.0),
-        muted = oklch(0.50, 0.0, 0.0),
-        border = oklch(0.820, 0.0, 0.0),
+        muted = oklch(0.48, 0.0, 0.0),
+        border = oklch(0.850, 0.0, 0.0),
         accent = oklch(0.25, 0.0, 0.0),
-        accentSoft = oklch(0.860, 0.0, 0.0),
-        buttonBg = oklch(0.19, 0.0, 0.0),
-        buttonText = oklch(0.960, 0.0, 0.0),
+        accentSoft = oklch(0.880, 0.0, 0.0),
+        buttonBg = oklch(0.25, 0.0, 0.0),
+        buttonText = oklch(0.970, 0.0, 0.0),
         readerBg = oklch(0.930, 0.0, 0.0),
         errorBg = oklch(0.860, 0.0, 0.0),
         errorText = oklch(0.30, 0.0, 0.0),
@@ -127,12 +142,13 @@ object QuirePalettes {
      */
     val Night = QuireColors(
         bg = oklch(0.225, 0.004, 260.0),
-        bgAlt = oklch(0.275, 0.005, 260.0),
+        card = oklch(0.275, 0.005, 260.0),
+        bgAlt = oklch(0.32, 0.006, 260.0),
         ink = oklch(0.86, 0.003, 260.0),
-        muted = oklch(0.62, 0.005, 260.0),
+        muted = oklch(0.70, 0.005, 260.0),
         border = oklch(0.35, 0.006, 260.0),
         accent = oklch(0.72, 0.09, 250.0),
-        accentSoft = oklch(0.32, 0.05, 250.0),
+        accentSoft = oklch(0.34, 0.05, 250.0),
         buttonBg = oklch(0.72, 0.09, 250.0),
         buttonText = oklch(0.16, 0.01, 260.0),
         readerBg = oklch(0.235, 0.004, 260.0),
@@ -151,12 +167,13 @@ object QuirePalettes {
      */
     val Black = QuireColors(
         bg = Color.Black,
-        bgAlt = oklch(0.16, 0.0, 0.0),
+        card = oklch(0.16, 0.0, 0.0),
+        bgAlt = oklch(0.22, 0.0, 0.0),
         ink = oklch(0.82, 0.0, 0.0),
-        muted = oklch(0.58, 0.0, 0.0),
+        muted = oklch(0.62, 0.0, 0.0),
         border = oklch(0.27, 0.0, 0.0),
         accent = oklch(0.70, 0.08, 250.0),
-        accentSoft = oklch(0.26, 0.04, 250.0),
+        accentSoft = oklch(0.27, 0.04, 250.0),
         buttonBg = oklch(0.70, 0.08, 250.0),
         buttonText = Color.Black,
         readerBg = Color.Black,
@@ -206,4 +223,21 @@ fun themeNamed(stored: String?): QuireThemeName = when (stored) {
     "PALE" -> QuireThemeName.SEPIA
     "DARK" -> QuireThemeName.NIGHT
     else -> QuireThemeName.entries.firstOrNull { it.name == stored } ?: QuireThemeName.PAPER
+}
+
+/**
+ * The one coloured area a screen is allowed, as two stops.
+ *
+ * Accent at the foot and a step lighter at the head, so it reads as light falling on
+ * one surface. Not a token pair of its own: it is derived from the accent, so a theme
+ * cannot end up with an area that does not belong to it. Night and Black take it well
+ * below their accent, because their accent is a pale blue made for text and a third of
+ * a screen filled with it in a dark room is a torch.
+ */
+fun coloured(theme: QuireThemeName): Pair<Color, Color> = when (theme) {
+    QuireThemeName.PAPER -> oklch(0.48, 0.095, 250.0) to oklch(0.39, 0.085, 250.0)
+    QuireThemeName.SEPIA -> oklch(0.50, 0.08, 55.0) to oklch(0.41, 0.075, 55.0)
+    QuireThemeName.EINK -> oklch(0.34, 0.0, 0.0) to oklch(0.25, 0.0, 0.0)
+    QuireThemeName.NIGHT -> oklch(0.42, 0.07, 250.0) to oklch(0.32, 0.055, 250.0)
+    QuireThemeName.BLACK -> oklch(0.34, 0.06, 250.0) to oklch(0.24, 0.045, 250.0)
 }

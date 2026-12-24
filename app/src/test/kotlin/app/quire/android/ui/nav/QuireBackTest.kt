@@ -1,5 +1,6 @@
 package app.quire.android.ui.nav
 
+import app.quire.android.ui.settings.SettingsPage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -157,5 +158,37 @@ class QuireBackTest {
     @Test
     fun `an invitation that is not owed is never on screen`() {
         assertFalse(invitationVisible(false, true, null, false, false, false, false))
+    }
+
+    @Test
+    fun `the licences go back to About, and About to Settings`() {
+        val licences = NavSnapshot(
+            destination = QuireDestination.SETTINGS, settingsPage = SettingsPage.LICENCES,
+        )
+        val about = popped(licences)
+        assertEquals(SettingsPage.ABOUT, about.settingsPage)
+        val settings = popped(about)
+        assertEquals(null, settings.settingsPage)
+        assertEquals(QuireDestination.SETTINGS, settings.destination)
+    }
+
+    @Test
+    fun `one book's marks go back to that book`() {
+        val next = popped(NavSnapshot(destination = QuireDestination.BOOKMARKS, marksOf = "b1"))
+        assertEquals("b1", next.openBookId)
+        assertEquals(null, next.marksOf)
+        // And from the book, home: not round in a circle back to its marks.
+        assertEquals(NavSnapshot(), popped(next))
+    }
+
+    @Test
+    fun `the invitation waits behind a finished book`() {
+        assertFalse(
+            invitationVisible(
+                offered = true, onboarded = true, readingBookId = null,
+                readingOriginal = false, importing = false, importFailed = false,
+                goalJustReached = false, bookJustFinished = true,
+            )
+        )
     }
 }

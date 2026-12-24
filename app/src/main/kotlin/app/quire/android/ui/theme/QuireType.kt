@@ -57,42 +57,65 @@ enum class ReaderFont {
  * Work Sans carries UI chrome; Source Serif 4 carries headlines, chapter titles and
  * quotes. That split is the handoff's, and it is what gives the app its editorial
  * feel rather than a generic material one.
+ *
+ * Nothing on screen is set below 13sp. The handoff's 11sp labels were the one part of
+ * it that did not survive being held at arm's length.
  */
 val QuireTypography = Typography(
+    // The big number: a streak, a goal, a level.
     displayLarge = TextStyle(
         fontFamily = SourceSerif, fontWeight = FontWeight.Normal,
-        fontSize = 34.sp, lineHeight = 40.sp,
+        fontSize = 44.sp, lineHeight = 52.sp, letterSpacing = (-0.6).sp,
     ),
+    // A question or a promise that has the screen to itself.
+    displayMedium = TextStyle(
+        fontFamily = SourceSerif, fontWeight = FontWeight.Normal,
+        fontSize = 32.sp, lineHeight = 39.sp,
+    ),
+    // A screen's title.
     headlineLarge = TextStyle(
         fontFamily = SourceSerif, fontWeight = FontWeight.Normal,
         fontSize = 28.sp, lineHeight = 34.sp,
     ),
+    // A sheet's title, and a book's on its own page.
     headlineMedium = TextStyle(
         fontFamily = SourceSerif, fontWeight = FontWeight.Normal,
-        fontSize = 22.sp, lineHeight = 28.sp,
+        fontSize = 24.sp, lineHeight = 30.sp,
     ),
+    // The book's own words, when they are shown outside the book.
+    headlineSmall = TextStyle(
+        fontFamily = SourceSerif, fontWeight = FontWeight.Normal,
+        fontSize = 18.sp, lineHeight = 27.sp,
+    ),
+    // The name of a group on a screen.
     titleLarge = TextStyle(
-        fontFamily = WorkSans, fontWeight = FontWeight.Medium,
-        fontSize = 18.sp, lineHeight = 24.sp,
+        fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp, lineHeight = 22.sp,
     ),
+    // The name of one row.
     titleMedium = TextStyle(
         fontFamily = WorkSans, fontWeight = FontWeight.Medium,
-        fontSize = 15.sp, lineHeight = 20.sp,
+        fontSize = 16.sp, lineHeight = 21.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = WorkSans, fontWeight = FontWeight.Normal,
-        fontSize = 15.sp, lineHeight = 22.sp,
+        fontSize = 16.sp, lineHeight = 24.sp,
     ),
+    // The one quiet line under a row.
     bodyMedium = TextStyle(
         fontFamily = WorkSans, fontWeight = FontWeight.Normal,
-        fontSize = 13.sp, lineHeight = 18.sp,
+        fontSize = 14.sp, lineHeight = 19.sp,
     ),
     labelLarge = TextStyle(
+        fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp, lineHeight = 20.sp,
+    ),
+    labelMedium = TextStyle(
         fontFamily = WorkSans, fontWeight = FontWeight.Medium,
         fontSize = 15.sp, lineHeight = 20.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = WorkSans, fontWeight = FontWeight.Medium,
-        fontSize = 11.sp, lineHeight = 14.sp,
+        fontSize = 13.sp, lineHeight = 17.sp,
     ),
 )

@@ -1,5 +1,15 @@
 package app.quire.android.widget
 
+import app.quire.android.ui.common.papersOf
+import app.quire.android.ui.common.drawGathering
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.geometry.Size
+import android.graphics.Bitmap
+import app.quire.android.ui.theme.QuireThemeName
 import android.content.Context
 import android.view.View
 import android.widget.RemoteViews
@@ -78,27 +88,34 @@ object HabitWidgetIds {
 fun habitViews(
     context: Context,
     state: HabitWidgetState,
-    palette: WidgetPalette,
+    theme: QuireThemeName,
 ): RemoteViews {
+    val palette = habitPalette(theme)
     val views = RemoteViews(context.packageName, R.layout.widget_habit)
 
     // The card first: surface, then the hairline over it. Two views because a colour
     // filter paints one colour and a card with an edge is two.
     views.paint(R.id.widget_habit_surface, palette.surface)
-    views.paint(R.id.widget_habit_hairline, palette.edge)
+    // The same colour as the card. A coloured area has an edge already, and the view is
+    // kept because the picker's first frame is a pale card that needs one.
+    views.paint(R.id.widget_habit_hairline, palette.surface)
     views.paint(R.id.widget_habit_mark, palette.mark)
 
     views.setTextViewText(R.id.widget_habit_headline, state.headline)
     views.setTextColor(R.id.widget_habit_headline, palette.ink)
     views.setTextViewText(R.id.widget_habit_detail, state.detail)
     views.setTextColor(R.id.widget_habit_detail, palette.muted)
-    // Unlit is muted, not the border colour the unread day bars use. Both say "not
-    // yet", but a field of seven faint bars reads as a week with nothing in it while
-    // one faint icon reads as a drawing that failed to load — and on Night the border
-    // colour is four steps from the card it sits on.
-    views.paint(
-        R.id.widget_habit_flame, if (state.lit) palette.accent else palette.muted,
-    )
+
+    // One or the other, never both: the mark is a quire, and the gathering is that quire
+    // with the reader's days in it. Before the first day there is nothing to draw, and
+    // the invitation needs the width.
+    views.show(R.id.widget_habit_gathering, state.sheets > 0)
+    views.show(R.id.widget_habit_mark, state.sheets == 0)
+    if (state.sheets > 0) {
+        views.setImageViewBitmap(
+            R.id.widget_habit_gathering, gatheringBitmap(state.sheets, theme),
+        )
+    }
 
     // setColorFilter and setImageAlpha are the two remotable methods an ImageView
     // has for this. Together they are what lets a four-minute day be drawn lighter
@@ -207,3 +224,27 @@ fun statsViews(
 
 private fun RemoteViews.show(viewId: Int, visible: Boolean) =
     setViewVisibility(viewId, if (visible) View.VISIBLE else View.GONE)
+
+/**
+ * The gathering, as a picture a launcher can be handed.
+ *
+ * The same drawing code as the streak screen, into a bitmap, because a `RemoteViews`
+ * cannot carry a canvas and seven vector files per theme would be thirty-five chances
+ * for the widget and the app to disagree. Small: it crosses a binder transaction that
+ * is limited to a megabyte, and this is about ninety kilobytes.
+ */
+internal fun gatheringBitmap(sheets: Int, theme: QuireThemeName): Bitmap {
+    val picture = Bitmap.createBitmap(
+        GATHERING_WIDTH_PX, GATHERING_HEIGHT_PX, Bitmap.Config.ARGB_8888,
+    )
+    CanvasDrawScope().draw(
+        Density(1f), LayoutDirection.Ltr, Canvas(picture.asImageBitmap()),
+        Size(GATHERING_WIDTH_PX.toFloat(), GATHERING_HEIGHT_PX.toFloat()),
+    ) {
+        drawGathering(sheets, papersOf(theme))
+    }
+    return picture
+}
+
+private const val GATHERING_WIDTH_PX = 200
+private const val GATHERING_HEIGHT_PX = 124

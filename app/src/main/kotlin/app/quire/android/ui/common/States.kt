@@ -1,8 +1,8 @@
 package app.quire.android.ui.common
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,53 +12,63 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.quire.android.R
 import app.quire.android.ui.QuireStrings
-import androidx.annotation.DrawableRes
 import app.quire.android.ui.theme.Quire
 import app.quire.android.ui.theme.QuireIcon
 import app.quire.android.ui.theme.QuireIcons
 import app.quire.android.ui.theme.QuireShapes
 import app.quire.core.model.FailureReason
 
-/** The designed empty state: a centred glyph, a line, an explainer, one action. */
+/**
+ * An empty screen: a picture, a line, what to do about it, and one action at most.
+ *
+ * Centred in what is left of the screen, a little high, which is where the eye lands.
+ */
 @Composable
 fun EmptyState(
     title: String,
     hint: String,
+    modifier: Modifier = Modifier,
     actionLabel: String? = null,
     @DrawableRes actionIcon: Int? = null,
     onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
+    picture: @Composable () -> Unit = { ShelfPicture() },
 ) {
     val colors = Quire.colors
     Column(
-        modifier = modifier.padding(horizontal = 32.dp),
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp)
+            .padding(top = 24.dp, bottom = 130.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        QuireIcon(
-            QuireIcons.Book,
-            // Decorative: the headline underneath says what the state is.
-            contentDescription = null,
-            tint = colors.border,
-            size = QuireIcons.Size.Hero,
-        )
-        Spacer(Modifier.height(22.dp))
+        picture()
+        Spacer(Modifier.height(26.dp))
         Text(
             title,
             color = colors.ink,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.headlineMedium,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             hint,
             color = colors.muted,
@@ -72,106 +82,109 @@ fun EmptyState(
     }
 }
 
+/** Three places on a shelf, with Quire's own mark in the middle one. */
+@Composable
+fun ShelfPicture() {
+    val colors = Quire.colors
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        GapOnShelf(-6f)
+        Box(
+            Modifier
+                .size(width = 76.dp, height = 112.dp)
+                .clip(QuireShapes.cover)
+                .background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            QuireIcon(
+                R.drawable.quire_mark, contentDescription = null,
+                tint = colors.accent, size = 40.dp,
+            )
+        }
+        GapOnShelf(6f)
+    }
+}
+
+@Composable
+private fun GapOnShelf(tilt: Float) {
+    val line = Quire.colors.muted.copy(alpha = 0.45f)
+    Canvas(Modifier.size(width = 62.dp, height = 92.dp).rotate(tilt)) {
+        drawRoundRect(
+            color = line,
+            cornerRadius = CornerRadius(8.dp.toPx()),
+            style = Stroke(
+                width = 1.8.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())),
+            ),
+        )
+    }
+}
+
 /**
- * The designed error state.
+ * An import that did not work.
  *
- * One sentence the user can understand, an explainer, and a way forward. When a
- * partial result exists — a PDF whose reflow was not confident — the fallback to the
- * original file is offered rather than rejecting the book outright, per the brief.
+ * What went wrong in a few words, what to do about it, one way forward and one way
+ * out. The way out matters: this screen owns the whole app while it is up, and before
+ * it had one, the only thing a reader could do was try again.
  */
 @Composable
 fun ErrorState(
     reason: FailureReason,
     onTryAnother: () -> Unit,
-    onReadOriginal: (() -> Unit)? = null,
+    onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Quire.colors
-    Column(
-        modifier = modifier.padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier
-                .size(46.dp)
-                .clip(QuireShapes.chip)
-                .background(colors.errorBg),
-            contentAlignment = Alignment.Center,
+    Column(modifier.background(colors.bg).statusBarsPadding()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text("!", color = colors.errorText, style = MaterialTheme.typography.titleLarge)
-        }
-        Spacer(Modifier.height(22.dp))
-        Text(
-            QuireStrings.ERROR_TITLE,
-            color = colors.ink,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            QuireStrings.explain(reason),
-            color = colors.muted,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(26.dp))
-        PrimaryButton(QuireStrings.TRY_ANOTHER_FILE, onTryAnother)
-        if (onReadOriginal != null) {
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton(QuireStrings.READ_ORIGINAL_PDF, onReadOriginal)
-        }
-    }
-}
-
-@Composable
-fun PrimaryButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-) {
-    val colors = Quire.colors
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(QuireShapes.button)
-            .background(colors.buttonBg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                QuireIcon(
-                    icon,
-                    // The label beside it says what the button does.
-                    contentDescription = null,
-                    tint = colors.buttonText,
-                    size = QuireIcons.Size.Small,
-                )
+            Box(
+                Modifier.size(84.dp).clip(CircleShape).background(colors.errorBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (reason == FailureReason.ENCRYPTED) {
+                    QuireIcon(
+                        QuireIcons.Private, contentDescription = null,
+                        tint = colors.errorText, size = 34.dp,
+                    )
+                } else {
+                    Text(
+                        "!", color = colors.errorText,
+                        style = MaterialTheme.typography.displayMedium,
+                    )
+                }
             }
-            Text(label, color = colors.buttonText,
-                style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(22.dp))
+            Text(
+                QuireStrings.failureTitle(reason),
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.headlineLarge,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                QuireStrings.explain(reason),
+                color = colors.muted,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyLarge,
+            )
         }
-    }
-}
-
-@Composable
-fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Quire.colors
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(QuireShapes.button)
-            .border(1.dp, colors.border, QuireShapes.button)
-            .clickable(onClick = onClick)
-            .padding(vertical = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = colors.ink, style = MaterialTheme.typography.labelLarge)
+        Foot {
+            PrimaryButton(
+                if (reason == FailureReason.INSUFFICIENT_STORAGE) QuireStrings.TRY_AGAIN
+                else QuireStrings.TRY_ANOTHER_FILE,
+                onTryAnother,
+            )
+            TextAction(QuireStrings.BACK_TO_LIBRARY, onLeave)
+        }
     }
 }

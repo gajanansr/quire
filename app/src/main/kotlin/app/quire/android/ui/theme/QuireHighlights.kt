@@ -30,12 +30,17 @@ import androidx.compose.ui.graphics.Color
  * reader picks "Doubt", not `#F59AA1`, and the theme they are reading in decides what
  * that looks like today.
  */
-enum class HighlightColour(val label: String, internal val hue: Double) {
-    KEEP("Keep", 90.0),
-    FACT("Fact", 150.0),
-    DOUBT("Doubt", 15.0),
-    LOOK_UP("Look up", 230.0),
-    LOVELY("Lovely", 300.0);
+enum class HighlightColour(
+    val label: String,
+    internal val hue: Double,
+    /** What it is for, as the end of a sentence that starts with [label]. */
+    val meaning: String,
+) {
+    KEEP("Keep", 90.0, "worth remembering"),
+    FACT("Fact", 150.0, "something to cite later"),
+    DOUBT("Doubt", 15.0, "a claim to check"),
+    LOOK_UP("Look up", 230.0, "a name or word to follow up"),
+    LOVELY("Lovely", 300.0, "a line you love for itself");
 
     companion object {
         /**

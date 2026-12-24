@@ -1,8 +1,11 @@
 package app.quire.android.widget
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import app.quire.android.ui.theme.QuirePalettes
 import app.quire.android.ui.theme.QuireThemeName
+import app.quire.android.ui.theme.coloured
 
 /**
  * The colours one widget is drawn in, as packed ARGB ints.
@@ -54,11 +57,34 @@ data class WidgetPalette(
 fun widgetPalette(theme: QuireThemeName): WidgetPalette {
     val colors = QuirePalettes.of(theme)
     return WidgetPalette(
-        surface = colors.bg.toArgb(),
+        // The card colour, because a widget is a card: it sits on a wallpaper the way
+        // the app's cards sit on its page.
+        surface = colors.card.toArgb(),
         edge = colors.border.toArgb(),
         ink = colors.ink.toArgb(),
         muted = colors.muted.toArgb(),
         accent = colors.accent.toArgb(),
         mark = colors.muted.toArgb(),
+    )
+}
+
+/**
+ * The streak widget's colours: the coloured area of the streak screen it opens.
+ *
+ * White ink on the theme's own area, with everything quieter mixed down onto the card
+ * rather than drawn see-through, so that the contrast a test measures is the contrast
+ * the reader gets.
+ */
+fun habitPalette(theme: QuireThemeName): WidgetPalette {
+    val (head, foot) = coloured(theme)
+    val area = lerp(head, foot, 0.5f)
+    fun white(amount: Float) = lerp(area, Color.White, amount).toArgb()
+    return WidgetPalette(
+        surface = area.toArgb(),
+        edge = white(0.24f),
+        ink = white(1f),
+        muted = white(0.86f),
+        accent = white(1f),
+        mark = white(0.86f),
     )
 }

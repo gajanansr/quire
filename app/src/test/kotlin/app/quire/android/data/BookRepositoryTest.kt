@@ -134,4 +134,37 @@ class BookRepositoryTest {
         repo.save(book("a").copy(reflowFailed = true))
         assertTrue(repo.observeLibrary().first().single().reflowFailed)
     }
+
+    @Test
+    fun `a book is finished once, and stays finished while it is reread`() = runBlocking {
+        // Nothing marked a book finished before, so "First Book" could never be earned.
+        // The answer matters: the caller counts a book on a true and only on a true.
+        repo.save(book("a"))
+        assertTrue(repo.finish("a"))
+        assertFalse("the second time is not another book", repo.finish("a"))
+        repo.saveProgress("a", ReadingPosition(0, 0, 0), 0.1)
+        assertTrue(repo.observeLibrary().first().single().finished)
+    }
+
+    @Test
+    fun `starting over unreads the book and leaves what was marked in it`() = runBlocking {
+        repo.save(book("a"))
+        repo.addBookmark("a", ReadingPosition(1, 0, 0), "bbbbbb")
+        repo.finish("a")
+        repo.startOver("a")
+        val again = repo.observeLibrary().first().single()
+        assertFalse(again.started)
+        assertEquals(ReadingPosition.START, repo.progressOf("a"))
+        assertEquals(1, repo.observeAllBookmarks().first().size)
+    }
+
+    @Test
+    fun `undoing a removal puts back the same mark`() = runBlocking {
+        repo.save(book("a"))
+        repo.addBookmark("a", ReadingPosition(1, 0, 0), "bbbbbb")
+        val mark = repo.observeAllBookmarks().first().single().bookmark
+        repo.removeBookmark(mark.id)
+        repo.restoreBookmark(mark)
+        assertEquals(mark, repo.observeAllBookmarks().first().single().bookmark)
+    }
 }

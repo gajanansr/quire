@@ -16,7 +16,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_card"
+    android:background="@drawable/widget_card_area"
     android:orientation="vertical"
     android:padding="12dp">
 
@@ -25,15 +25,6 @@
         android:layout_height="48dp"
         android:baselineAligned="false"
         android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_gravity="center_vertical"
-            android:layout_marginEnd="10dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_flame"
-            android:tint="@color/widget_accent" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -49,7 +40,7 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="5 days"
-                android:textColor="@color/widget_ink"
+                android:textColor="@color/widget_area_ink"
                 android:textSize="24sp" />
 
             <TextView
@@ -61,18 +52,17 @@
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="12 of 20 minutes today"
-                android:textColor="@color/widget_muted"
+                android:textColor="@color/widget_area_muted"
                 android:textSize="12sp" />
         </LinearLayout>
 
         <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
+            android:layout_width="72dp"
+            android:layout_height="45dp"
             android:layout_gravity="center_vertical"
             android:layout_marginStart="8dp"
             android:importantForAccessibility="no"
-            android:src="@drawable/quire_mark"
-            android:tint="@color/widget_muted" />
+            android:src="@drawable/widget_gathering_preview" />
     </LinearLayout>
 
     <LinearLayout
@@ -90,7 +80,7 @@
             android:layout_weight="1"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_border" />
+            android:tint="@color/widget_area_edge" />
 
         <ImageView
             android:layout_width="0dp"
@@ -99,7 +89,7 @@
             android:layout_weight="1"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_border" />
+            android:tint="@color/widget_area_edge" />
 
         <ImageView
             android:layout_width="0dp"
@@ -109,7 +99,7 @@
             android:alpha="0.55"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_accent" />
+            android:tint="@color/widget_area_ink" />
 
         <ImageView
             android:layout_width="0dp"
@@ -119,7 +109,7 @@
             android:alpha="0.8"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_accent" />
+            android:tint="@color/widget_area_ink" />
 
         <ImageView
             android:layout_width="0dp"
@@ -128,7 +118,7 @@
             android:layout_weight="1"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_accent" />
+            android:tint="@color/widget_area_ink" />
 
         <ImageView
             android:layout_width="0dp"
@@ -138,7 +128,7 @@
             android:alpha="0.65"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_accent" />
+            android:tint="@color/widget_area_ink" />
 
         <ImageView
             android:layout_width="0dp"
@@ -147,6 +137,6 @@
             android:alpha="0.9"
             android:scaleType="fitXY"
             android:src="@drawable/widget_day_bar"
-            android:tint="@color/widget_accent" />
+            android:tint="@color/widget_area_ink" />
     </LinearLayout>
 </LinearLayout>

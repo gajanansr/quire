@@ -1,8 +1,24 @@
 package app.quire.android.ui.share
 
+import app.quire.android.ui.theme.coloured
+import app.quire.core.habit.Quires
+import app.quire.android.ui.library.coverScene
+import app.quire.android.ui.library.CoverScene
+import app.quire.android.ui.library.CoverGradient
+import app.quire.android.ui.library.BookCover
+import app.quire.android.ui.common.pressable
+import app.quire.android.ui.common.QuireSheet
+import app.quire.android.ui.common.PrimaryButton
+import app.quire.android.ui.common.Gathering
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,16 +29,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -89,12 +101,26 @@ sealed interface ShareCard {
          * description from Book Details, and a saved bookmark.
          */
         val font: ReaderFont = ReaderFont.SERIF,
-    ) : ShareCard
+        /** The cover file, for a card about the book itself. */
+        val coverPath: String? = null,
+        /** A few words over a card that is about the book itself: "Just finished". */
+        val occasion: String = "",
+    ) : ShareCard {
+        /**
+         * Whether there are words to quote.
+         *
+         * Most files carry no description, and sharing a book from its own page used to
+         * hand over a pair of quotation marks with nothing between them.
+         */
+        val isPassage: Boolean get() = text.isNotBlank()
+    }
 
     data class Streak(
         val days: Int,
         val week: List<ReadingDay>,
         val goalMinutes: Int,
+        /** Every day read, for the gathering drawn above the number. */
+        val daysRead: Int = 0,
     ) : ShareCard
 }
 
@@ -106,8 +132,12 @@ sealed interface ShareCard {
  */
 fun ShareCard.asText(): String = when (this) {
     is ShareCard.Quote -> buildString {
-        append('\u201C').append(text.trim()).append('\u201D')
-        append("\n\n\u2014 ").append(bookTitle)
+        if (isPassage) {
+            append('\u201C').append(text.trim()).append('\u201D').append("\n\n\u2014 ")
+        } else if (occasion.isNotBlank()) {
+            append(occasion).append(": ")
+        }
+        append(bookTitle)
         author?.takeIf { it.isNotBlank() }?.let { append(", ").append(it) }
         if (chapterLabel.isNotBlank()) append(" (").append(chapterLabel).append(')')
     }
@@ -120,189 +150,69 @@ fun ShareCard.asText(): String = when (this) {
 /**
  * The share sheet.
  *
- * A 9:16 preview in story proportions, a caption row, and destinations.
+ * The card, the colours it can come in, a caption, and one button. Sharing the picture
+ * is what this sheet is for, so it is the button; the other three things that can
+ * happen to a card are named quietly under it.
  *
- * The destinations are the four things that actually happen, not four apps. The
- * handoff drew glyphs standing in for named services, and they stayed generic on
- * purpose — a recognisable mark without the SDK and the brand guidelines is a
- * trademark problem. But generic glyphs that also did nothing were worse than either
- * option: the sheet closed and nothing was shared. Naming the real actions — an
- * image, the words, the clipboard, the camera roll — is honest about what Quire can
- * do, and the system chooser is where the reader picks the app anyway.
+ * They are the things that actually happen, not apps. A recognisable mark without the
+ * SDK and the brand guidelines is a trademark problem, and the system chooser is where
+ * the reader picks the app anyway.
  *
  * Nothing here runs without a tap. Quire declares no `INTERNET` permission; the
  * chooser is the only route off this device and the reader opens it themselves.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShareSheet(
     card: ShareCard,
     onDismiss: () -> Unit,
 ) {
-    val colors = Quire.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var caption by remember { mutableStateOf("") }
     var style by remember { mutableStateOf(ShareCardStyle.COVER) }
-    val palette = style.palette(bookIdOf(card))
+    // What has been done so far, so that saving says it saved. The sheet used to close
+    // in silence, which is also what it does when nothing happened.
+    var done by remember { mutableStateOf<CardAction?>(null) }
 
     // The card is captured from the composable already on screen rather than drawn
     // a second time into a bitmap. Two descriptions of the same card would drift,
     // and the one nobody looks at would be the one that shipped.
     val cardLayer = rememberGraphicsLayer()
 
-    fun shareText() {
-        Sharing.start(context, ShareIntents.text(bodyOf(card, caption), QuireStrings.SHARE))
-        onDismiss()
-    }
-
-    fun copyText() {
-        Sharing.copy(context, QuireStrings.SHARE, bodyOf(card, caption))
-        onDismiss()
-    }
-
     fun withCard(use: (android.graphics.Bitmap) -> Unit) {
-        scope.launch {
-            use(cardLayer.toImageBitmap().asAndroidBitmap())
-            onDismiss()
-        }
+        scope.launch { use(cardLayer.toImageBitmap().asAndroidBitmap()) }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.bgAlt,
-        shape = QuireShapes.sheet,
-        dragHandle = null,
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(top = 18.dp, bottom = 22.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Share", color = colors.ink,
-                    style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Cancel",
-                    color = colors.accent,
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clickable(onClick = onDismiss),
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth(0.62f)
-                    .align(Alignment.CenterHorizontally)
-                    .aspectRatio(9f / 16f)
-                    .clip(QuireShapes.card)
-                    .drawWithContent {
-                        // Recorded at twice the size it is shown at, then drawn back
-                        // down by half. The preview is unchanged; the exported PNG is
-                        // 2x. It matters because the card is 9:16 and about 600px wide
-                        // on screen — post that to a feed and the platform recompresses
-                        // it again, which turns a serif quote to mush. Scaling the
-                        // recording re-rasterises the type at the larger size rather
-                        // than enlarging pixels, so the words stay sharp.
-                        val exported = IntSize(
-                            (size.width * EXPORT_SCALE).toInt(),
-                            (size.height * EXPORT_SCALE).toInt(),
-                        )
-                        cardLayer.record(size = exported) {
-                            scale(EXPORT_SCALE, pivot = Offset.Zero) {
-                                this@drawWithContent.drawContent()
-                            }
-                        }
-                        scale(1f / EXPORT_SCALE, pivot = Offset.Zero) { drawLayer(cardLayer) }
-                    },
-            ) {
-                when (card) {
-                    is ShareCard.Quote -> QuoteCard(card, palette)
-                    is ShareCard.Streak -> StreakCard(card, palette)
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ShareCardStyle.entries.forEach { option ->
-                    Swatch(
-                        style = option,
-                        bookId = bookIdOf(card),
-                        selected = option == style,
-                        onClick = { style = option },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-            // A real field, not the placeholder the handoff drew. A caption box that
-            // cannot be typed in is worse than none: it promises an edit and then
-            // sends the passage without it.
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(QuireShapes.button)
-                    .background(colors.bg)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-            ) {
-                BasicTextField(
-                    value = caption,
-                    onValueChange = { caption = it },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
-                    cursorBrush = SolidColor(colors.accent),
-                    modifier = Modifier.fillMaxWidth(),
-                    decorationBox = { field ->
-                        if (caption.isEmpty()) {
-                            Text(
-                                QuireStrings.ADD_A_CAPTION,
-                                color = colors.muted,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                        }
-                        field()
-                    },
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                Destination(QuireIcons.Story, QuireStrings.SHARE_IMAGE) {
-                    withCard { bitmap ->
+    QuireSheet(onDismiss, gap = 14.dp) {
+        ShareBody(
+            card = card, style = style, caption = caption, done = done, layer = cardLayer,
+            onStyle = { style = it },
+            onCaption = { caption = it },
+            onAction = { action ->
+                when (action) {
+                    CardAction.PICTURE -> withCard { bitmap ->
                         Sharing.start(
                             context,
                             ShareIntents.image(
-                                Sharing.cacheCard(context, bitmap),
-                                QuireStrings.SHARE,
+                                Sharing.cacheCard(context, bitmap), QuireStrings.SHARE,
                             ),
                         )
+                        onDismiss()
                     }
-                }
-                // A "T", not the paper plane this used to wear. The plane is the
-                // universal send mark, and it was sitting on the one destination that
-                // throws the picture away — so a reader who wanted to send their card
-                // reached for it and got exactly what it does. Reported twice as "the
-                // share still sends only text", with an image intent that a device
-                // check showed to be correct in every field. The glyph now says
-                // letters, which is what this button sends.
-                Destination(QuireIcons.Words, QuireStrings.SHARE_TEXT, ::shareText)
-                Destination(QuireIcons.Copy, QuireStrings.COPY, ::copyText)
-                Destination(QuireIcons.Save, QuireStrings.SAVE) {
-                    withCard { bitmap ->
+
+                    CardAction.TEXT -> {
+                        Sharing.start(
+                            context, ShareIntents.text(bodyOf(card, caption), QuireStrings.SHARE),
+                        )
+                        onDismiss()
+                    }
+
+                    CardAction.COPY -> {
+                        Sharing.copy(context, QuireStrings.SHARE, bodyOf(card, caption))
+                        done = CardAction.COPY
+                    }
+
+                    CardAction.SAVE -> withCard { bitmap ->
                         // Below API 29 writing to the picture library needs a
                         // permission Quire does not ask for, so the reader gets the
                         // chooser instead — which reaches the gallery anyway, by way
@@ -312,17 +222,130 @@ fun ShareSheet(
                             Sharing.start(
                                 context,
                                 ShareIntents.image(
-                                    Sharing.cacheCard(context, bitmap),
-                                    QuireStrings.SAVE,
+                                    Sharing.cacheCard(context, bitmap), QuireStrings.SAVE,
                                 ),
                             )
+                            onDismiss()
+                        } else {
+                            done = CardAction.SAVE
                         }
                     }
                 }
-            }
-        }
+            },
+        )
     }
 }
+
+/** The four things that can happen to a card. */
+internal enum class CardAction { PICTURE, TEXT, COPY, SAVE }
+
+@Composable
+internal fun ColumnScope.ShareBody(
+    card: ShareCard,
+    style: ShareCardStyle,
+    caption: String,
+    done: CardAction?,
+    layer: GraphicsLayer,
+    onStyle: (ShareCardStyle) -> Unit,
+    onCaption: (String) -> Unit,
+    onAction: (CardAction) -> Unit,
+) {
+    val colors = Quire.colors
+    val palette = paletteFor(card, style)
+
+    // As large as the room allows and no larger: on a short phone the card gives up
+    // height before the button under it is pushed off the screen.
+    val screen = LocalConfiguration.current
+    val cardHeight =
+        (screen.screenHeightDp * 0.46f / screen.fontScale.coerceAtLeast(1f)).coerceIn(200f, 400f).dp
+    Box(
+        Modifier
+            .align(Alignment.CenterHorizontally)
+            .height(cardHeight)
+            .aspectRatio(9f / 16f)
+            .shadow(12.dp, QuireShapes.card)
+            .clip(QuireShapes.card)
+            .drawWithContent {
+                // Recorded larger than it is shown, then drawn back down. The preview is
+                // unchanged; the exported PNG is about 1080 wide. It matters because a
+                // feed recompresses whatever it is given, which turns a serif quote to
+                // mush. Scaling the recording re-rasterises the type at the larger size
+                // rather than enlarging pixels, so the words stay sharp.
+                val k = exportScale(size.width)
+                val exported = IntSize((size.width * k).toInt(), (size.height * k).toInt())
+                layer.record(size = exported) {
+                    scale(k, pivot = Offset.Zero) { this@drawWithContent.drawContent() }
+                }
+                scale(1f / k, pivot = Offset.Zero) { drawLayer(layer) }
+            },
+    ) {
+        when (card) {
+            is ShareCard.Quote -> QuoteCard(card, palette, scenic = style == ShareCardStyle.COVER)
+            is ShareCard.Streak -> StreakCard(card, palette)
+        }
+    }
+
+    Row(Modifier.align(Alignment.CenterHorizontally)) {
+        ShareCardStyle.entries.forEach { option ->
+            Swatch(option.label, paletteFor(card, option), option == style) { onStyle(option) }
+        }
+    }
+
+    // A real field, not a drawing of one. A caption box that cannot be typed in is
+    // worse than none: it promises an edit and then sends the passage without it.
+    BasicTextField(
+        value = caption,
+        onValueChange = onCaption,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+        cursorBrush = SolidColor(colors.accent),
+        maxLines = 3,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(QuireShapes.option)
+            .background(colors.bgAlt)
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        decorationBox = { field ->
+            Box {
+                if (caption.isEmpty()) {
+                    Text(
+                        QuireStrings.ADD_A_CAPTION, color = colors.muted,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                field()
+            }
+        },
+    )
+
+    PrimaryButton(QuireStrings.SHARE_IMAGE, { onAction(CardAction.PICTURE) }, icon = QuireIcons.Share)
+
+    Row(Modifier.fillMaxWidth()) {
+        // A "T", not the paper plane this used to wear. The plane is the universal send
+        // mark, and it was sitting on the one destination that throws the picture away.
+        // Reported twice as "the share still sends only text". The glyph now says
+        // letters, which is what this button sends.
+        Destination(QuireIcons.Words, QuireStrings.SHARE_TEXT) { onAction(CardAction.TEXT) }
+        Destination(
+            if (done == CardAction.COPY) QuireIcons.Done else QuireIcons.Copy,
+            if (done == CardAction.COPY) QuireStrings.COPIED else QuireStrings.COPY_TEXT,
+        ) { onAction(CardAction.COPY) }
+        Destination(
+            if (done == CardAction.SAVE) QuireIcons.Done else QuireIcons.Save,
+            if (done == CardAction.SAVE) "Saved" else QuireStrings.SAVE,
+        ) { onAction(CardAction.SAVE) }
+    }
+}
+
+/**
+ * How much larger the shared picture is than the preview.
+ *
+ * Aimed at 1080 wide, which is what a story is, and never more than four times: every
+ * step up costs memory on the way to a PNG for a picture nobody zooms into.
+ */
+internal fun exportScale(previewWidthPx: Float): Float =
+    if (previewWidthPx <= 0f) 1f else (EXPORT_WIDTH / previewWidthPx).coerceIn(1f, 4f)
+
+private const val EXPORT_WIDTH = 1080f
 
 /**
  * The card as words: the reader's caption, the passage, and the same footer the
@@ -349,31 +372,18 @@ private fun cardFileName(card: ShareCard): String {
 }
 
 @Composable
-private fun Destination(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+private fun RowScope.Destination(@DrawableRes icon: Int, label: String, onClick: () -> Unit) {
     val colors = Quire.colors
     Column(
+        Modifier.weight(1f).heightIn(min = 64.dp).pressable(QuireShapes.option, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        // Generic glyphs, never brand marks. See the class comment: a recognisable
-        // logo without the SDK and the brand guidelines is a trademark problem, so
-        // "Stories" gets a picture and "Message" an arrow rather than anyone's mark.
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .border(1.dp, colors.border, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            QuireIcon(
-                icon,
-                contentDescription = null,
-                tint = colors.ink,
-                size = QuireIcons.Size.Large,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label, color = colors.muted, style = MaterialTheme.typography.labelSmall)
+        QuireIcon(icon, contentDescription = null, tint = colors.accent, size = QuireIcons.Size.Large)
+        Text(
+            label, color = colors.ink, maxLines = 1, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 
@@ -410,11 +420,23 @@ private fun cardFrameOf(widthDp: Float): CardFrame {
 }
 
 @Composable
-private fun QuoteCard(card: ShareCard.Quote, palette: CardPalette) {
+private fun QuoteCard(card: ShareCard.Quote, palette: CardPalette, scenic: Boolean) {
     // The card asks how wide it actually is rather than assuming the sheet's preview
     // width. Everything below is a fraction of that, which is what makes the preview
     // and the exported PNG the same design at two scales — see [CardMetrics].
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.brush)) {
+    //
+    // On the cover style the book's own picture stands behind the words, faint enough
+    // that the passage keeps its contrast. Six colours of plain gradient all looked
+    // like the same card.
+    val scene = remember(card.bookId) { CoverScene.of(card.bookId) }
+    val picture = if (scenic) {
+        Modifier.coverScene(scene, CoverGradient.accentFor(card.bookId), SCENE_BEHIND_WORDS)
+    } else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.brush).then(picture)) {
+        if (!card.isPassage) {
+            BookCard(card, palette, cardFrameOf(maxWidth.value))
+            return@BoxWithConstraints
+        }
         val frame = cardFrameOf(maxWidth.value)
         val density = LocalDensity.current
         Column(
@@ -518,6 +540,50 @@ private fun QuoteCard(card: ShareCard.Quote, palette: CardPalette) {
     }
 }
 
+/** A card about a book rather than a passage from it: its cover, its name, its author. */
+@Composable
+private fun BookCard(card: ShareCard.Quote, palette: CardPalette, frame: CardFrame) {
+    Column(Modifier.fillMaxSize().padding(frame.margin)) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            BookCover(
+                bookId = card.bookId, title = card.bookTitle, coverPath = card.coverPath,
+                lettered = false,
+                modifier = Modifier.fillMaxWidth(0.56f).aspectRatio(0.68f)
+                    .shadow(10.dp, QuireShapes.cover),
+            )
+            Spacer(Modifier.height(frame.gap * 1.6f))
+            if (card.occasion.isNotBlank()) {
+                Text(
+                    card.occasion, color = palette.muted, fontSize = frame.label,
+                    lineHeight = frame.label * LABEL_LEADING, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(
+                card.bookTitle, color = palette.ink, fontFamily = SourceSerif,
+                fontSize = frame.label * 1.7f, lineHeight = frame.label * 2.1f,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            card.author?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it, color = palette.muted, fontSize = frame.label, maxLines = 1,
+                    lineHeight = frame.label * LABEL_LEADING, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        Wordmark(palette, frame)
+    }
+}
+
+/** How strongly the cover's picture shows behind a passage. */
+private const val SCENE_BEHIND_WORDS = 0.2f
+
 @Composable
 private fun StreakCard(card: ShareCard.Streak, palette: CardPalette) {
     BoxWithConstraints(Modifier.fillMaxSize().background(palette.brush)) {
@@ -527,7 +593,7 @@ private fun StreakCard(card: ShareCard.Streak, palette: CardPalette) {
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                "Reading Streak",
+                "Reading streak",
                 color = palette.muted,
                 fontSize = frame.label,
                 lineHeight = frame.label * LABEL_LEADING,
@@ -541,6 +607,11 @@ private fun StreakCard(card: ShareCard.Streak, palette: CardPalette) {
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.Center,
             ) {
+                val sheets = Quires.of(card.daysRead).sheets
+                if (sheets > 0) {
+                    Gathering(sheets, Modifier.fillMaxWidth(0.8f), animated = false)
+                    Spacer(Modifier.height(frame.gap * 0.6f))
+                }
                 Text(
                     "${card.days}",
                     color = palette.ink,
@@ -556,7 +627,7 @@ private fun StreakCard(card: ShareCard.Streak, palette: CardPalette) {
                     lineHeight = frame.label * LABEL_LEADING,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Spacer(Modifier.height(frame.gap * 2))
+                Spacer(Modifier.height(frame.gap * 1.5f))
                 Row(horizontalArrangement = Arrangement.spacedBy(frame.gap / 2)) {
                     card.week.forEach { day ->
                         val met = card.goalMinutes > 0 && day.minutes >= card.goalMinutes
@@ -613,17 +684,19 @@ private fun Wordmark(palette: CardPalette, frame: CardFrame) {
 }
 
 /**
- * How much larger the shared picture is than the preview.
+ * A style's colours for this card.
  *
- * Two, not more: the card is captured from a live composable, and every step up
- * costs memory on the way to a PNG for a picture nobody zooms into.
+ * A streak belongs to no book, so there is no cover for its first style to use. It gets
+ * the coloured area of the streak screen itself; falling through to Night, as it did,
+ * put the same dark dot in the row twice.
  */
-private const val EXPORT_SCALE = 2f
-
-/** A card belongs to a book, or to no book at all — a streak has no cover. */
-private fun bookIdOf(card: ShareCard): String? = when (card) {
-    is ShareCard.Quote -> card.bookId
-    is ShareCard.Streak -> null
+@Composable
+private fun paletteFor(card: ShareCard, style: ShareCardStyle): CardPalette = when {
+    card is ShareCard.Quote -> style.palette(card.bookId)
+    style == ShareCardStyle.COVER -> coloured(Quire.theme).let { (head, foot) ->
+        CardPalette(listOf(head, foot), Color.White, Color.White.copy(alpha = 0.86f))
+    }
+    else -> style.palette(null)
 }
 
 /**
@@ -636,27 +709,33 @@ private fun bookIdOf(card: ShareCard): String? = when (card) {
  */
 @Composable
 private fun Swatch(
-    style: ShareCardStyle,
-    bookId: String?,
+    label: String,
+    palette: CardPalette,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = Quire.colors
-    val palette = style.palette(bookId)
     Box(
         modifier = Modifier
-            .padding(horizontal = 5.dp)
-            .size(38.dp)
+            // The dot is small and the thing a thumb has to hit is not.
+            .size(46.dp)
             .clip(CircleShape)
-            .selectable(selected = selected, onClick = onClick)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) colors.ink else colors.border,
-                shape = CircleShape,
-            )
-            .padding(if (selected) 4.dp else 3.dp)
-            .clip(CircleShape)
-            .background(palette.brush)
-            .semantics { contentDescription = style.label },
-    )
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .border(
+                    width = 2.dp, shape = CircleShape,
+                    color = if (selected) colors.accent else Color.Transparent,
+                )
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(palette.brush)
+                // The paper swatch is the colour of the sheet it sits on.
+                .border(1.dp, colors.border, CircleShape),
+        )
+    }
 }
